@@ -31,6 +31,15 @@ Precedence, highest first:
 ADRs cross-reference as `[[adr-0007]]`. `tasks/<issue>-*.md` holds the per-issue
 plan plus a Review section written as work completes.
 
+## ⚠️ BEFORE STARTING ANY NON-TRIVIAL TASK
+
+Create a feature branch and do NOT commit to `main`:
+
+```bash
+git checkout -b <issue-number>-<short-name>
+```
+
+
 ## Commands
 
 ```bash
