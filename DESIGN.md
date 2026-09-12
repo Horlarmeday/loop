@@ -48,6 +48,12 @@ dimension bars and trend lines need contrast and hue chosen for a dark ground;
 inverted light charts look muddy. This is the single most likely thing to be got
 wrong.
 
+**The selected direction is Graphite / Cobalt** — near-black ground, cobalt
+accent, Geist, compact density. Chosen because the shell must read cold (§1) and
+cobalt reads as a data hue rather than a brand hue. Do not re-open this; the
+alternatives and the reasons they lost are recorded in
+`tasks/issue-2-design-system.md`.
+
 ## 4. Landing surface (dashboard)
 
 Answers one question: **what should I do right now?**

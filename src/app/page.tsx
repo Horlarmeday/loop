@@ -20,13 +20,28 @@ export default function Home() {
   }
 
   return (
-    <main style={{ padding: 24, fontFamily: 'monospace' }}>
-      <h1>Loop — walking skeleton</h1>
-      <button type="button" onClick={run} disabled={pending}>
+    <main className="p-6">
+      <h1 className="text-text-primary text-xl font-semibold">
+        Loop — walking skeleton
+      </h1>
+      <div
+        id="token-probe"
+        className="bg-background-raised border-border-strong text-text-secondary rounded-panel font-mono mt-4 border p-3"
+      >
+        token probe
+      </div>
+      <button
+        type="button"
+        onClick={run}
+        disabled={pending}
+        className="bg-accent text-background-sunken rounded mt-4 px-3 py-2 font-semibold disabled:opacity-60"
+      >
         {pending ? 'Running…' : 'Run interviewer turn'}
       </button>
       {result ? (
-        <pre style={{ whiteSpace: 'pre-wrap', marginTop: 16 }}>{result}</pre>
+        <pre className="text-text-secondary font-mono mt-4 whitespace-pre-wrap">
+          {result}
+        </pre>
       ) : null}
     </main>
   );
