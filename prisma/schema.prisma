@@ -65,3 +65,26 @@ model Message {
   @@index([sessionId, createdAt])
   @@index([userId, createdAt])
 }
+
+model Topic {
+  id        String    @id
+  title     String
+  concepts  Concept[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Concept {
+  id         String    @id
+  topicId    String
+  topic      Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  title      String
+  summary    String
+  dependsOn  String[]
+  interviewW Float     @default(1.0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([topicId])
+}
+
