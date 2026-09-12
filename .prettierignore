@@ -1,0 +1,9 @@
+node_modules
+.next
+pnpm-lock.yaml
+prisma/migrations
+public
+CONTEXT.md
+DESIGN.md
+docs/
+tasks/
