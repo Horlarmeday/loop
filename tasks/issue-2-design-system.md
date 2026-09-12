@@ -103,13 +103,21 @@ which is proof-sheet scaffolding. `src/app/globals.css` still contains the
 Next.js starter tokens (`--background:#ffffff`, `font-family:Arial`), so this is
 a replacement rather than a merge.
 
-- [ ] Lift Graphite dark to `:root`, Graphite light to `:root[data-theme="light"]`
+- [x] Lift Graphite dark to `:root`, Graphite light to `:root[data-theme="light"]`
       plus the `prefers-color-scheme` default
-- [ ] Replace the starter tokens in `src/app/globals.css`
-- [ ] Map semantic roles into a Tailwind v4 `@theme` block (role names, not
+- [x] Replace the starter tokens in `src/app/globals.css`
+- [x] Map semantic roles into a Tailwind v4 `@theme` block (role names, not
       literals: `--color-background-raised`, never `--color-gray-800`)
-- [ ] Wire the `data-theme` attribute on `<html>` in `src/app/layout.tsx`
-- [ ] Self-host or declare the Geist / Geist Mono faces with real fallback stacks
+- [x] Wire the font variables on `<html>` in `src/app/layout.tsx`; `data-theme`
+      is read from the root element and defaults to system via
+      `prefers-color-scheme` (no toggle UI — that is behaviour, not tokens)
+- [ ] Nudge `--color-unmeasured` (3.06:1 dark / 2.95:1 light against base) to
+      clear 3:1 in both themes — deferred deliberately: changing a token value
+      is a design decision, not an extraction step
+- [x] Declare the Geist / Geist Mono faces with real fallback stacks — via
+      `next/font/google` (decided), which adds no dependency: `Geist` and
+      `Geist_Mono` are in the bundled Google font manifest, verified by
+      typechecking the import against the project's own tsconfig
 - [x] Delete `--color-positive-delta` from all themes (decided — see Decisions)
 
 Acceptance: a component can consume `var(--color-background-raised)` and
@@ -124,8 +132,9 @@ directions; now ×12, since pruning to Graphite removed two thirds of the
 duplicated primitives. The toggles are correctly `role="switch"` buttons and are
 not part of that count.
 
-- [ ] Pair every label with its control via `for`/`id` (or wrap) during the
-      Next.js extraction
+- [ ] Pair every label with its control via `for`/`id` (or wrap) when the real
+      form primitives are built — the export's inputs are proof-sheet markup and
+      are not themselves shipped
 
 Acceptance: zero "no label associated" issues in the console for any screen
 built from these primitives.
@@ -295,6 +304,53 @@ stale copy, no horizontal overflow, no JS errors.
 
 Label-association issues fell from 36 to 12, which is the expected
 three-directions-to-one reduction rather than a fix — D5 is still open.
+
+### D4 extraction — verification evidence
+
+Tokens now live in `src/app/globals.css`, replacing the Next.js starter set
+(`--background:#ffffff`, `font-family:Arial`). Fonts come from
+`next/font/google` (`Geist`, `Geist_Mono`) wired in `src/app/layout.tsx` — no
+new dependency: both are in Next's bundled Google font manifest, confirmed by
+typechecking the import against the project's own tsconfig before writing any
+code.
+
+**Two failures found and fixed by measuring rather than assuming.**
+
+*First:* the `@theme inline` block was written self-referentially
+(`--color-background-base: var(--color-background-base)`), which is circular and
+silently emits nothing. Palette values now live on private `--graphite-*` names
+and `@theme` maps the public Tailwind keys to those. A `! ` note in the file
+records this, since the failure is invisible at the call site.
+
+*Second:* after that fix every utility still computed as unset. The cause was
+not the theme block — the served stylesheet did contain
+`--color-background-base: var(--graphite-bg-base)` — but that the probe classes
+existed only in runtime-injected DOM, so Tailwind's source scanning never saw
+them and emitted no rules. The real test required classes present in scanned
+source.
+
+**Verified by computed style on real elements** (`src/app/page.tsx` now uses the
+tokens, replacing its hardcoded `fontFamily:'monospace'` and inline padding):
+
+| Target | Dark | Light |
+|---|---|---|
+| `bg-background-raised` | `rgb(20,22,26)` | `rgb(255,255,255)` |
+| `text-text-secondary` | `rgb(183,188,197)` | `rgb(78,85,96)` |
+| `border-border-strong` | `rgb(82,88,101)` | `rgb(139,146,157)` |
+| `rounded-panel` | `6px` | `6px` |
+| `bg-accent` / `text-background-sunken` | `rgb(120,152,255)` on `rgb(8,9,11)` | `rgb(49,95,204)` |
+| `body` background | `rgb(12,13,15)` | `rgb(247,248,250)` |
+
+`font-mono` resolves to `"Geist Mono", "Geist Mono Fallback", ui-monospace` and
+`document.fonts.check('13px "Geist Mono"')` is true; `body` resolves to Geist.
+The light theme was exercised by setting `data-theme="light"` on the root and
+restored to system default afterwards. The served stylesheet contains every
+utility used (`.bg-background-raised`, `.text-text-secondary`, `.rounded-panel`,
+`.font-mono`, `.bg-accent`, `.border-border-strong`,
+`.text-background-sunken`).
+
+`pnpm build` compiles and typechecks clean, `pnpm lint` is clean, Prettier is
+clean, and the page logs nothing to the console.
 
 ### Technical decisions and rationale
 

@@ -1,26 +1,188 @@
 @import 'tailwindcss';
 
+/* GRAPHITE / COBALT — the selected direction (DESIGN.md §3).
+   Dark is the authored source; light is role-mapped, not inverted.
+
+   ! Palette values live on private --graphite-* names. The @theme block below
+   maps Tailwind's public keys to them. Declaring --color-x: var(--color-x)
+   inside @theme inline is self-referential and silently emits no utility. */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --graphite-bg-base: #0c0d0f;
+  --graphite-bg-raised: #14161a;
+  --graphite-bg-overlay: #1b1e23;
+  --graphite-bg-sunken: #08090b;
+
+  --graphite-border-subtle: #25282e;
+  --graphite-border-default: #343840;
+  --graphite-border-strong: #525865;
+
+  --graphite-text-primary: #f1f3f5;
+  --graphite-text-secondary: #b7bcc5;
+  --graphite-text-tertiary: #8c929e;
+  --graphite-text-disabled: #626873;
+
+  --graphite-accent: #7898ff;
+  --graphite-accent-hover: #91aaff;
+  --graphite-accent-active: #6385ee;
+  --graphite-accent-subtle: #18223e;
+  --graphite-focus: #a9bcff;
+
+  --graphite-series-1: #91aaff;
+  --graphite-series-2: #59c7b3;
+  --graphite-series-3: #e1b56a;
+  --graphite-series-4: #cf8dd8;
+  --graphite-series-5: #78bce4;
+  --graphite-series-6: #d88e80;
+  --graphite-axis: #737a86;
+  --graphite-gridline: #292d34;
+  --graphite-negative-delta: #c0a6b0;
+  --graphite-unmeasured: #59606b;
+
+  --graphite-danger: #d88e80;
+  --graphite-danger-subtle: #351f20;
+
+  --graphite-shadow-overlay: 0 16px 44px rgb(0 0 0 / 0.38);
+
+  --radius: 4px;
+  --panel-radius: 6px;
+  --space-unit: 4px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --graphite-bg-base: #f7f8fa;
+    --graphite-bg-raised: #fff;
+    --graphite-bg-overlay: #fff;
+    --graphite-bg-sunken: #eff1f4;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --graphite-border-subtle: #e2e5e9;
+    --graphite-border-default: #cbd0d7;
+    --graphite-border-strong: #8b929d;
+
+    --graphite-text-primary: #16181c;
+    --graphite-text-secondary: #4e5560;
+    --graphite-text-tertiary: #69717d;
+    --graphite-text-disabled: #989fa9;
+
+    --graphite-accent: #315fcc;
+    --graphite-accent-hover: #244faf;
+    --graphite-accent-active: #1d4498;
+    --graphite-accent-subtle: #e8eeff;
+    --graphite-focus: #244faf;
+
+    --graphite-series-1: #315fcc;
+    --graphite-series-2: #087c6b;
+    --graphite-series-3: #946000;
+    --graphite-series-4: #8a3e91;
+    --graphite-series-5: #176b9b;
+    --graphite-series-6: #a44a3b;
+    --graphite-axis: #69717d;
+    --graphite-gridline: #dfe3e8;
+    --graphite-negative-delta: #775766;
+    --graphite-unmeasured: #8b929d;
+
+    --graphite-danger: #a44a3b;
+    --graphite-danger-subtle: #fae9e5;
+
+    --graphite-shadow-overlay: 0 16px 44px rgb(22 24 28 / 0.16);
   }
 }
 
+:root[data-theme='light'] {
+  --graphite-bg-base: #f7f8fa;
+  --graphite-bg-raised: #fff;
+  --graphite-bg-overlay: #fff;
+  --graphite-bg-sunken: #eff1f4;
+
+  --graphite-border-subtle: #e2e5e9;
+  --graphite-border-default: #cbd0d7;
+  --graphite-border-strong: #8b929d;
+
+  --graphite-text-primary: #16181c;
+  --graphite-text-secondary: #4e5560;
+  --graphite-text-tertiary: #69717d;
+  --graphite-text-disabled: #989fa9;
+
+  --graphite-accent: #315fcc;
+  --graphite-accent-hover: #244faf;
+  --graphite-accent-active: #1d4498;
+  --graphite-accent-subtle: #e8eeff;
+  --graphite-focus: #244faf;
+
+  --graphite-series-1: #315fcc;
+  --graphite-series-2: #087c6b;
+  --graphite-series-3: #946000;
+  --graphite-series-4: #8a3e91;
+  --graphite-series-5: #176b9b;
+  --graphite-series-6: #a44a3b;
+  --graphite-axis: #69717d;
+  --graphite-gridline: #dfe3e8;
+  --graphite-negative-delta: #775766;
+  --graphite-unmeasured: #8b929d;
+
+  --graphite-danger: #a44a3b;
+  --graphite-danger-subtle: #fae9e5;
+
+  --graphite-shadow-overlay: 0 16px 44px rgb(22 24 28 / 0.16);
+}
+
+@theme inline {
+  --font-sans:
+    var(--font-ui), ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --color-background-base: var(--graphite-bg-base);
+  --color-background-raised: var(--graphite-bg-raised);
+  --color-background-overlay: var(--graphite-bg-overlay);
+  --color-background-sunken: var(--graphite-bg-sunken);
+
+  --color-border-subtle: var(--graphite-border-subtle);
+  --color-border-default: var(--graphite-border-default);
+  --color-border-strong: var(--graphite-border-strong);
+
+  --color-text-primary: var(--graphite-text-primary);
+  --color-text-secondary: var(--graphite-text-secondary);
+  --color-text-tertiary: var(--graphite-text-tertiary);
+  --color-text-disabled: var(--graphite-text-disabled);
+
+  --color-accent: var(--graphite-accent);
+  --color-accent-hover: var(--graphite-accent-hover);
+  --color-accent-active: var(--graphite-accent-active);
+  --color-accent-subtle: var(--graphite-accent-subtle);
+  --color-focus: var(--graphite-focus);
+
+  --color-series-1: var(--graphite-series-1);
+  --color-series-2: var(--graphite-series-2);
+  --color-series-3: var(--graphite-series-3);
+  --color-series-4: var(--graphite-series-4);
+  --color-series-5: var(--graphite-series-5);
+  --color-series-6: var(--graphite-series-6);
+  --color-axis: var(--graphite-axis);
+  --color-gridline: var(--graphite-gridline);
+  --color-negative-delta: var(--graphite-negative-delta);
+  --color-unmeasured: var(--graphite-unmeasured);
+
+  --color-danger: var(--graphite-danger);
+  --color-danger-subtle: var(--graphite-danger-subtle);
+
+  --radius-panel: var(--panel-radius);
+  --ease-instrument: var(--ease);
+  --shadow-overlay: var(--graphite-shadow-overlay);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-background-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
