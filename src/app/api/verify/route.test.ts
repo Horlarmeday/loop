@@ -26,7 +26,6 @@ vi.mock('@/lib/model', () => ({
     provider: 'gemini',
     model: 'gemini-3.8-flash',
     generate,
-    lastUsage: () => ({ tokensIn: 1, tokensOut: 2 }),
   }),
 }));
 
@@ -45,7 +44,10 @@ function post(init?: RequestInit) {
 beforeEach(() => {
   vi.clearAllMocks();
   sessionUpdate.mockResolvedValue({});
-  generate.mockResolvedValue('an opening question');
+  generate.mockResolvedValue({
+    text: 'an opening question',
+    usage: { tokensIn: 1, tokensOut: 2 },
+  });
 });
 
 describe('cancellation', () => {
@@ -54,7 +56,7 @@ describe('cancellation', () => {
     let seen: AbortSignal | undefined;
     generate.mockImplementation(async (opts) => {
       seen = opts.signal;
-      return 'ok';
+      return { text: 'ok', usage: null };
     });
 
     await post({ signal: controller.signal });
@@ -73,6 +75,27 @@ describe('cancellation', () => {
     const response = await post();
     expect(response.status).toBe(502);
     expect(sessionUpdate.mock.calls[0][0].data.status).toBe('FAILED');
+  });
+});
+
+describe('token accounting', () => {
+  it('persists the usage returned by the call that produced the text', async () => {
+    generate.mockResolvedValue({
+      text: 'an opening question',
+      usage: { tokensIn: 44, tokensOut: 126 },
+    });
+
+    const body = await (await post()).json();
+    expect(body.tokensIn).toBe(44);
+    expect(body.tokensOut).toBe(126);
+  });
+
+  it('records null tokens when the provider reports no usage', async () => {
+    generate.mockResolvedValue({ text: 'an opening question', usage: null });
+
+    const body = await (await post()).json();
+    expect(body.tokensIn).toBeNull();
+    expect(body.tokensOut).toBeNull();
   });
 });
 

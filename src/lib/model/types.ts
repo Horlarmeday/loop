@@ -21,12 +21,16 @@ export interface TokenUsage {
   tokensOut: number;
 }
 
+export interface GenerateResult {
+  text: string;
+  usage: TokenUsage | null;
+}
+
 export interface LanguageModel {
   readonly provider: string;
   readonly model: string;
-  generate(opts: GenerateOptions): Promise<string>;
-  stream(opts: GenerateOptions): AsyncIterable<string>;
-  lastUsage(): TokenUsage | null;
+  generate(opts: GenerateOptions): Promise<GenerateResult>;
+  stream(opts: GenerateOptions): AsyncGenerator<string, TokenUsage | null>;
 }
 
 export interface ModelRoute {
@@ -43,6 +47,7 @@ export class ModelResponseError extends Error {
   readonly model: string;
   readonly finishReason?: string;
   readonly blockReason?: string;
+  readonly usage: TokenUsage | null;
 
   constructor(
     message: string,
@@ -51,6 +56,7 @@ export class ModelResponseError extends Error {
       model: string;
       finishReason?: string;
       blockReason?: string;
+      usage?: TokenUsage | null;
     },
   ) {
     super(message);
@@ -59,5 +65,6 @@ export class ModelResponseError extends Error {
     this.model = details.model;
     this.finishReason = details.finishReason;
     this.blockReason = details.blockReason;
+    this.usage = details.usage ?? null;
   }
 }

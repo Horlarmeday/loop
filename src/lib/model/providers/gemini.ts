@@ -53,6 +53,7 @@ function assertUsableText(
   text: string | undefined,
   response: GenerateContentResponse,
   model: string,
+  usage: TokenUsage | null,
 ): string {
   if (text) {
     return text;
@@ -66,13 +67,11 @@ function assertUsableText(
     'no candidates were returned';
   throw new ModelResponseError(
     `${PROVIDER}/${model} returned no text (${detail})`,
-    { provider: PROVIDER, model, finishReason, blockReason },
+    { provider: PROVIDER, model, finishReason, blockReason, usage },
   );
 }
 
 export function createGeminiModel(model: string): LanguageModel {
-  let usage: TokenUsage | null = null;
-
   const client = () => new GoogleGenAI({ apiKey: apiKey() });
 
   return {
@@ -80,25 +79,29 @@ export function createGeminiModel(model: string): LanguageModel {
     model,
 
     async generate(opts) {
-      usage = null;
       const response = await client().models.generateContent({
         model,
         contents: toContents(opts.messages),
         config: toConfig(opts),
       });
-      usage = toUsage(response.usageMetadata);
-      return assertUsableText(response.text, response, model);
+      const usage = toUsage(response.usageMetadata);
+      return {
+        text: assertUsableText(response.text, response, model, usage),
+        usage,
+      };
     },
 
     async *stream(opts) {
-      usage = null;
       const response = await client().models.generateContentStream({
         model,
         contents: toContents(opts.messages),
         config: toConfig(opts),
       });
+      let usage: TokenUsage | null = null;
       let last: GenerateContentResponse | undefined;
       let sawText = false;
+      let done = false;
+      let failed = false;
       try {
         for await (const chunk of response) {
           last = chunk;
@@ -111,17 +114,24 @@ export function createGeminiModel(model: string): LanguageModel {
             yield text;
           }
         }
+        done = true;
+      } catch (error) {
+        failed = true;
+        throw error;
       } finally {
         if (!usage && last?.usageMetadata) {
           usage = toUsage(last.usageMetadata);
         }
+        if (!done && !failed) {
+          // ! Returning from finally is what carries usage out of a consumer
+          // ! break: iterator.return() otherwise forces the completion value.
+          // ! Guarded by `failed` so a thrown error is never swallowed.
+          return usage;
+        }
       }
       if (!sawText && last) {
-        assertUsableText(undefined, last, model);
+        assertUsableText(undefined, last, model, usage);
       }
-    },
-
-    lastUsage() {
       return usage;
     },
   };

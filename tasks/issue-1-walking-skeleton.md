@@ -217,8 +217,8 @@ A second code review raised four findings. Three are fixed here; the fourth
 - [x] **Bare `ALTER TYPE ... ADD VALUE`**
   (`prisma/migrations/20260912172257_add_failed_session_status`). Now
   `ADD VALUE IF NOT EXISTS`, making the migration idempotent and re-runnable.
-- [ ] **`lastUsage()` side-channel** (`src/lib/model/providers/gemini.ts`) —
-  deferred. See below.
+- [x] **`lastUsage()` side-channel** (`src/lib/model/providers/gemini.ts`) —
+  done, see "Third round" below.
 
 ### Technical decisions
 
@@ -289,3 +289,55 @@ pre-12 protection remains theoretical for an older deploy target.
   for free, and the migration risk is specifically "works locally, unknown on
   the deploy target".
 - **Bounded retry with backoff** — build on the abort signal added here.
+
+## Third review round (2026-09-12) — lastUsage()
+
+`lastUsage()` is gone. Usage now travels with the call that produced it.
+
+```ts
+generate(opts): Promise<{ text: string; usage: TokenUsage | null }>
+stream(opts): AsyncGenerator<string, TokenUsage | null>
+```
+
+The adapter holds no per-instance mutable state, so an adapter is now safe to
+memoize, hoist to module scope, or share across concurrent requests.
+
+### Technical decisions
+
+- **`stream()` reports usage as the generator's return value.** Chosen over a
+  `{ chunks, usage }` wrapper because `for await` keeps working unchanged and no
+  new type is introduced. A caller that wants usage drives the iterator and
+  reads the done-value.
+- **Usage survives a consumer break via `return` inside `finally`.** This is the
+  subtle part. `iterator.return()` forces the completion value, so a `finally`
+  that merely *assigns* usage cannot deliver it — the caller gets `null`. An
+  explicit `return` inside `finally` does override it. Verified directly against
+  the language rather than assumed.
+- **That `return` is guarded by a `failed` flag.** A bare `return` in `finally`
+  also swallows in-flight exceptions: an upstream provider error ended the
+  stream quietly with `null` instead of throwing. Caught by test, now guarded,
+  and covered by a regression test.
+- **`ModelResponseError` carries `usage`.** The first round deliberately recorded
+  usage for blocked and truncated responses because they are still billed. A
+  throwing `generate()` cannot return it, so the error carries it instead and
+  that guarantee is preserved.
+
+### Testing evidence
+
+| Check | Evidence |
+|---|---|
+| Original bug fixed | One shared instance, two concurrent calls → A gets `{1,1}`, B gets `{999,999}`. Previously A read `null` |
+| Interleaved calls | A's result stays intact after B starts and completes |
+| Stream, normal end | Return value `{tokensIn:5, tokensOut:5}` |
+| Stream, consumer break | `iterator.return()` → `{tokensIn:5, tokensOut:1}` (was `null` before the finally-return) |
+| Stream, upstream error | Propagates `upstream exploded` instead of ending quietly |
+| Stream, no text | Still throws `ModelResponseError` |
+| Blocked/truncated usage | `MAX_TOKENS` error carries `usage: {tokensIn:10, tokensOut:500}` |
+| Route persists tokens | 44/126 round-trips to the response body; `null` usage → null columns |
+| Full suite | 3 files, 16 tests passed |
+| Lint / typecheck / build | All clean |
+
+### Not verified
+
+- **No live provider call.** All adapter tests mock `@google/genai`; the contract
+  change has not been exercised against real Gemini.

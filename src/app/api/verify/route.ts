@@ -38,14 +38,12 @@ export async function POST(request: Request) {
       },
     });
 
-    const text = await model.generate({
+    const { text, usage } = await model.generate({
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: OPENING_PROMPT }],
       temperature: 0.7,
       signal,
     });
-
-    const usage = model.lastUsage();
 
     const message = await prisma.message.create({
       data: {

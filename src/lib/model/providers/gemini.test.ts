@@ -33,8 +33,9 @@ describe('generate', () => {
       },
     });
     const model = createGeminiModel('gemini-3.8-flash');
-    await model.generate(OPTS);
-    expect(model.lastUsage()).toEqual({ tokensIn: 44, tokensOut: 126 });
+    const { text, usage } = await model.generate(OPTS);
+    expect(text).toBe('hi');
+    expect(usage).toEqual({ tokensIn: 44, tokensOut: 126 });
   });
 
   it('throws instead of returning empty text when the prompt is blocked', async () => {
@@ -55,8 +56,10 @@ describe('generate', () => {
       usageMetadata: { promptTokenCount: 10, thoughtsTokenCount: 500 },
     });
     const model = createGeminiModel('gemini-3.8-flash');
-    await expect(model.generate(OPTS)).rejects.toThrow(/MAX_TOKENS/);
-    expect(model.lastUsage()).toEqual({ tokensIn: 10, tokensOut: 500 });
+    const error = await model.generate(OPTS).catch((e) => e);
+    expect(error).toBeInstanceOf(ModelResponseError);
+    expect(error.message).toMatch(/MAX_TOKENS/);
+    expect(error.usage).toEqual({ tokensIn: 10, tokensOut: 500 });
   });
 });
 
@@ -83,9 +86,14 @@ describe('stream', () => {
     ]);
     const model = createGeminiModel('gemini-3.8-flash');
     const out: string[] = [];
-    for await (const t of model.stream(OPTS)) out.push(t);
+    const iterator = model.stream(OPTS);
+    let next = await iterator.next();
+    while (!next.done) {
+      out.push(next.value);
+      next = await iterator.next();
+    }
     expect(out.join('')).toBe('ab');
-    expect(model.lastUsage()).toEqual({ tokensIn: 5, tokensOut: 10 });
+    expect(next.value).toEqual({ tokensIn: 5, tokensOut: 10 });
   });
 
   it('retains usage seen before an early consumer break', async () => {
@@ -99,8 +107,8 @@ describe('stream', () => {
     const model = createGeminiModel('gemini-3.8-flash');
     const iterator = model.stream(OPTS)[Symbol.asyncIterator]();
     await iterator.next();
-    await iterator.return?.();
-    expect(model.lastUsage()).toEqual({ tokensIn: 5, tokensOut: 1 });
+    const ended = await iterator.return?.(null);
+    expect(ended?.value).toEqual({ tokensIn: 5, tokensOut: 1 });
   });
 
   it('throws when the stream yields no text at all', async () => {
@@ -109,5 +117,18 @@ describe('stream', () => {
     await expect(async () => {
       for await (const t of model.stream(OPTS)) expect(t).toBeDefined();
     }).rejects.toThrow(/SAFETY/);
+  });
+
+  it('propagates an upstream error instead of ending the stream quietly', async () => {
+    generateContentStream.mockResolvedValue({
+      async *[Symbol.asyncIterator]() {
+        yield { text: 'a' };
+        throw new Error('upstream exploded');
+      },
+    });
+    const model = createGeminiModel('gemini-3.8-flash');
+    await expect(async () => {
+      for await (const chunk of model.stream(OPTS)) expect(chunk).toBeDefined();
+    }).rejects.toThrow(/upstream exploded/);
   });
 });
