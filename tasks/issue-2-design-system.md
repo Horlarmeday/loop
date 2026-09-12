@@ -111,9 +111,8 @@ a replacement rather than a merge.
 - [x] Wire the font variables on `<html>` in `src/app/layout.tsx`; `data-theme`
       is read from the root element and defaults to system via
       `prefers-color-scheme` (no toggle UI — that is behaviour, not tokens)
-- [ ] Nudge `--color-unmeasured` (3.06:1 dark / 2.95:1 light against base) to
-      clear 3:1 in both themes — deferred deliberately: changing a token value
-      is a design decision, not an extraction step
+- [x] Nudge `--color-unmeasured` to clear 3:1 against **both** base and raised
+      in both themes (decided — see Decisions)
 - [x] Declare the Geist / Geist Mono faces with real fallback stacks — via
       `next/font/google` (decided), which adds no dependency: `Geist` and
       `Geist_Mono` are in the bundled Google font manifest, verified by
@@ -124,20 +123,21 @@ Acceptance: a component can consume `var(--color-background-raised)` and
 `text-…` Tailwind utilities with no `.theme[data-direction]` wrapper, and the
 light toggle works via `data-theme` alone.
 
-### D5 — Export-stage accessibility · low effort
+### D5 — Label pairing · CARRIED FORWARD, out of scope for issue 2
 
-Inputs have no `for`/`id` label pairing (labels are siblings). Chrome reported
-"No label associated with a form field" ×36 across the original three
-directions; now ×12, since pruning to Graphite removed two thirds of the
-duplicated primitives. The toggles are correctly `role="switch"` buttons and are
-not part of that count.
+The export's inputs have no `for`/`id` label pairing (labels are siblings).
+Chrome reported "No label associated with a form field" ×36 across the original
+three directions, now ×12 after pruning to Graphite. The toggles are correctly
+`role="switch"` buttons and were never part of that count.
 
-- [ ] Pair every label with its control via `for`/`id` (or wrap) when the real
-      form primitives are built — the export's inputs are proof-sheet markup and
-      are not themselves shipped
+Removed from this issue rather than fixed here: the proof sheet is a design
+record, not shipped markup, and the Next.js form primitives will be written
+fresh. Fixing the export would be work that nothing consumes.
 
-Acceptance: zero "no label associated" issues in the console for any screen
-built from these primitives.
+**Carried requirement for the slice that builds form primitives:** every label
+paired with its control via `for`/`id` or by wrapping, and zero "no label
+associated" console issues on any screen built from them. Keyboard-first means
+the focus ring and the label association are both first-class, not cleanup.
 
 ### Housekeeping
 
@@ -158,6 +158,29 @@ forbidden component — absent, not merely unused. Keeping it and styling a
 which §7 warns against even with desaturated hues.
 
 Applied in D4.
+
+**`--color-unmeasured` is nudged, not accepted as-is.** Dark `#59606b` → `#6b7280`,
+light `#8b929d` → `#787f8a`, at all six declaration sites (three in the export,
+three in `globals.css`).
+
+The original audit measured only against `--color-background-base` and found
+3.06:1 dark / 2.95:1 light. Re-measuring during the fix showed the token also
+fails against `--color-background-raised`, where the unmeasured track actually
+sits inside panels: 2.86:1 dark and 3.14:1 light. Both grounds now clear 3:1 with
+margin — dark 4.02 base / 3.75 raised, light 3.80 base / 4.04 raised — while
+staying desaturated (16.4% / 13.0%) and well below `--color-text-tertiary`
+(6.22 / 4.64) so it cannot be mistaken for readable text.
+
+Rationale: this token carries [[adr-0002]]'s central claim that unknown is not
+zero, so it is the one most worth getting right while the system itself is the
+thing under work. Chosen over accepting the ratio on the grounds that the hatch
+also has a border and an adjacent em-dash — true, but that argument justifies a
+failing value rather than fixing it.
+
+*Known adjacency:* unmeasured now sits close to `--color-text-disabled` in
+luminance (1.16:1 dark, 1.51:1 light). Acceptable because the two never appear on
+the same element and unmeasured always carries hatch texture plus an em-dash, but
+it is a real constraint on any future use of either token as a flat fill.
 
 ## Open questions
 

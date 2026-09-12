@@ -37,7 +37,7 @@
   --graphite-axis: #737a86;
   --graphite-gridline: #292d34;
   --graphite-negative-delta: #c0a6b0;
-  --graphite-unmeasured: #59606b;
+  --graphite-unmeasured: #6b7280;
 
   --graphite-danger: #d88e80;
   --graphite-danger-subtle: #351f20;
@@ -81,7 +81,7 @@
     --graphite-axis: #69717d;
     --graphite-gridline: #dfe3e8;
     --graphite-negative-delta: #775766;
-    --graphite-unmeasured: #8b929d;
+    --graphite-unmeasured: #787f8a;
 
     --graphite-danger: #a44a3b;
     --graphite-danger-subtle: #fae9e5;
@@ -120,7 +120,7 @@
   --graphite-axis: #69717d;
   --graphite-gridline: #dfe3e8;
   --graphite-negative-delta: #775766;
-  --graphite-unmeasured: #8b929d;
+  --graphite-unmeasured: #787f8a;
 
   --graphite-danger: #a44a3b;
   --graphite-danger-subtle: #fae9e5;
