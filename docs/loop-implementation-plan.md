@@ -1,3 +1,12 @@
+> ⚠️ **SUPERSEDED — historical document.**
+> This plan is contradicted by `docs/adr/0001`–`0013` in roughly eight places:
+> voice moved into phase one, SM-2 and the review queue deferred, Inngest/Redis/
+> Clerk dropped, provider routing changed off OpenAI, the tutor redesigned to
+> branch on proficiency, curriculum moved from TS modules to the database,
+> `conceptId` constrained by enum, and difficulty made system-owned.
+> **Where this document and an ADR disagree, the ADR wins.**
+> For current scope see `docs/loop-prd.md`; for work, the GitHub issues.
+
 # Loop — AI Interview Coach: Complete Implementation Plan
 
 > **How to use this document:** This is a self-contained spec for an AI coding agent.
