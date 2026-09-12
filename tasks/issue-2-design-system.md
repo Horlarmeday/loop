@@ -69,8 +69,8 @@ It resolves to nothing and falls back to inherited `rgb(183,188,197)`
 Resumable vs. ended is one of the four states `DESIGN.md` §7 requires to be
 "obvious without explanation", so the defect sits on a load-bearing element.
 
-- [ ] Change `var(--accent)` to `var(--color-accent)`
-- [ ] Confirm computed `border-color` equals the accent in all three directions,
+- [x] Change `var(--accent)` to `var(--color-accent)`
+- [x] Confirm computed `border-color` equals the accent in all three directions,
       both themes
 
 Acceptance: computed `::before` border-color on `.marker.resumable` equals
@@ -88,8 +88,8 @@ better" and requires regression shown as plainly as progress. Hiding it on mobil
 removes the honest-return mechanism on the form factor most likely to be opened
 daily.
 
-- [ ] Add `font-variant-numeric:tabular-nums` to `.delta`
-- [ ] Keep the delta visible under 680px; drop or truncate a lower-value column
+- [x] Add `font-variant-numeric:tabular-nums` to `.delta`
+- [x] Keep the delta visible under 680px; drop or truncate a lower-value column
       instead (candidate: `.session-sub` duration)
 
 Acceptance: delta renders with tabular figures at every breakpoint, and a
@@ -110,7 +110,7 @@ a replacement rather than a merge.
       literals: `--color-background-raised`, never `--color-gray-800`)
 - [ ] Wire the `data-theme` attribute on `<html>` in `src/app/layout.tsx`
 - [ ] Self-host or declare the Geist / Geist Mono faces with real fallback stacks
-- [ ] Delete `--color-positive-delta` if Q1 below resolves to "unused by design"
+- [x] Delete `--color-positive-delta` from all themes (decided — see Decisions)
 
 Acceptance: a component can consume `var(--color-background-raised)` and
 `text-…` Tailwind utilities with no `.theme[data-direction]` wrapper, and the
@@ -133,16 +133,27 @@ built from these primitives.
 - [x] Remove the byte-identical duplicate of the design export at the repo root
       (kept `designs/loop-visual-foundation.html`)
 
+## Decisions
+
+**`--color-positive-delta` is deleted, not kept.** It was declared in all six
+themes and referenced nowhere; only `.delta.down` is styled. An improving score
+needs no special colour — the number rising is the signal — so improvement reads
+in `text-secondary` like any other number, and only decline gets its own ink.
+
+Rationale: this is the most honest reading of `DESIGN.md` §4, and it removes the
+affordance rather than leaving it available, which is how the issue treats every
+forbidden component — absent, not merely unused. Keeping it and styling a
+`.delta.up` case would re-introduce a good/bad colour pair on a results surface,
+which §7 warns against even with desaturated hues.
+
+Applied in D4.
+
 ## Open questions
 
-1. **Should `--color-positive-delta` exist?** Declared in all six themes, used
-   nowhere — only `.delta.down` is styled. Arguably correct that an improving
-   score needs no special color, but then the token should be deleted so it
-   cannot be reached for later. Decide before D4 lands.
-2. **Session-class legibility at real density.** The three classes are proven in
+1. **Session-class legibility at real density.** The three classes are proven in
    a 3-row list. `DESIGN.md` §7 claims legibility "at a glance"; stress-test at
    ~20 mixed rows during the history-screen pass.
-3. **Interview room at full-screen scale.** `.focus-room` is proven at 136px
+2. **Interview room at full-screen scale.** `.focus-room` is proven at 136px
    min-height inside a proof sheet. `DESIGN.md` §5 calls this the
    highest-attention screen and warns near-emptiness reads as either calm focus
    or a dead page — a judgement that cannot be made at component scale.
@@ -219,6 +230,44 @@ every gap has an exit.
 collapse, the score strip reflows to 2×2, and the focus room keeps the question
 lit. The one regression is D3's hidden delta.
 
+### D2 / D3 pass — verification evidence
+
+Applied D2, D3 and the D4 token deletion to `designs/loop-visual-foundation.html`
+(10 insertions, 10 deletions). Re-rendered in Chrome and confirmed by computed
+style, not by reading CSS.
+
+**D2 — resumable marker border.** Computed `::before` `border-color` now equals
+`--color-accent` in all six direction/theme pairs: graphite dark
+`rgb(120,152,255)`, graphite light `rgb(49,95,204)`, slate dark
+`rgb(85,191,208)`, slate light `rgb(8,123,143)`, ink dark `rgb(208,167,93)`, ink
+light `rgb(129,95,22)` — each matching its theme's accent exactly.
+
+**D3a — tabular figures.** `.delta` computes `tabular-nums` in all three
+directions, matching `.session-score` and `.concept-row output`.
+
+**D3b — delta visible on mobile.** The `@media(max-width:680px)` rule now hides
+`.session-sub` (the duration) instead of `.delta`, keeping four columns
+(`278px 68px 56px 20px` at 500px width). Verified at narrow width: delta renders
+`↓ 0.4` with its glyph, `.session-sub` computes `display:none`, and the document
+does not scroll horizontally (`scrollWidth === clientWidth === 500`, no
+offending elements). Confirmed visually in a screenshot of the dense list —
+the row reads `Caching and consistency · NORMAL · ↓ 0.4 · ›`.
+
+**No desktop regression.** At 1680px the mobile rule is inactive and
+`.session-row` computes `573px 80px 74px 24px` (the original
+`1fr 80px 74px 24px`) identically in all three directions, with the duration
+sub-line restored and no overflow.
+
+**D4 (token deletion).** `--color-positive-delta` is gone from all seven
+declaration sites — `:root` plus the six direction/theme blocks — and resolves to
+empty in every scope. `--color-negative-delta` is intact and still inked on
+`.delta.down::before` (`rgb(192,166,176)` in graphite dark). The `↓` glyph
+renders, so direction survives without the colour, which is what makes the
+deletion safe.
+
+**Console.** No new messages. The only entries remain the 36 pre-existing
+label-association issues already filed as D5.
+
 ### Technical decisions and rationale
 
 - **Graphite selected over Ink** on register: the brief's load-bearing
@@ -247,7 +296,7 @@ and CSS-first, so tokens land in `@theme` with no new tooling — consistent wit
 
 - The proof sheet is component-scale by construction and says so. It cannot
   settle the interview room's feel or dense-history legibility (open questions
-  2–3); both need the screen passes.
+  1–2); both need the screen passes.
 - The export carries three directions and six palettes. Once Graphite is
   extracted, the unused four palettes are dead weight in the file — keep the
   export as the design record, but do not let them reach `globals.css`.
@@ -258,6 +307,6 @@ and CSS-first, so tokens land in `@theme` with no new tooling — consistent wit
 ### Follow-ups
 
 - Screen passes (dashboard, interview room, report) per `docs/adr/0013`, which
-  is where open questions 2–3 get settled.
+  is where open questions 1–2 get settled.
 - Record the selected direction in `DESIGN.md` so later passes do not re-litigate
   it.
