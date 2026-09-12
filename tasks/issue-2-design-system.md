@@ -40,24 +40,24 @@ Rejected:
 
 ## Tasks
 
-### D1 — Remove the approval-coded hue from results surfaces (Slate) · low effort
+### D1 — Remove the approval-coded hue from results surfaces (Slate) · RESOLVED BY DELETION
 
-Slate's `--color-series-2` is hue **84° (dark) / 82° (light)** — a lime/olive —
-and it renders on the "Trade-offs" dimension bar and the proficiency
-distribution. `DESIGN-PROMPT.md` §7 forbids green-means-well-done on results
-surfaces; a 5/10 in yellow-green reads as approval. Graphite and Ink use teal
-(166–171°) in the same slot.
+Slate's `--color-series-2` was hue **84° (dark) / 82° (light)** — a lime/olive —
+rendering on the "Trade-offs" dimension bar and the proficiency distribution.
+`DESIGN-PROMPT.md` §7 forbids green-means-well-done on results surfaces; a 5/10
+in yellow-green reads as approval. Graphite and Ink used teal (166–171°) in the
+same slot.
 
-- [ ] Retune Slate `--color-series-2` to a non-approval hue (teal/blue family),
-      dark first, then derive light
-- [ ] Re-verify ≥3:1 against `--color-background-raised` in both themes
-- [ ] Re-verify pairwise separation against `series-1` and `series-5`
+- [x] Resolved by deleting Slate from the export rather than retuning it —
+      Graphite is final, so the palette had no remaining consumer
 
-Acceptance: no series hue in 60–150° appears on any results surface (dimension
-bars, proficiency distribution, score strip) in any direction.
+Acceptance met: the only surviving direction is Graphite, whose `series-2` is
+teal (169° dark / 171° light). No series hue in 60–150° appears on any results
+surface in the export.
 
-*Not blocking Graphite extraction — Graphite is clean. Fix before Slate is ever
-reconsidered, or drop the unused directions from the file.*
+*Retuning was the alternative and was rejected as wasted work on a palette
+nothing would consume. If Slate is ever revived, this defect returns with it and
+must be fixed before use.*
 
 ### D2 — Fix the undefined `var(--accent)` token · trivial effort
 
@@ -118,9 +118,11 @@ light toggle works via `data-theme` alone.
 
 ### D5 — Export-stage accessibility · low effort
 
-36 inputs have no `for`/`id` label pairing (labels are siblings). Chrome reports
-"No label associated with a form field" ×36. The 6 toggles are correctly
-`role="switch"` buttons and are not part of that count.
+Inputs have no `for`/`id` label pairing (labels are siblings). Chrome reported
+"No label associated with a form field" ×36 across the original three
+directions; now ×12, since pruning to Graphite removed two thirds of the
+duplicated primitives. The toggles are correctly `role="switch"` buttons and are
+not part of that count.
 
 - [ ] Pair every label with its control via `for`/`id` (or wrap) during the
       Next.js extraction
@@ -267,6 +269,32 @@ deletion safe.
 
 **Console.** No new messages. The only entries remain the 36 pre-existing
 label-association issues already filed as D5.
+
+### Direction recorded and export pruned
+
+`DESIGN.md` §3 now names Graphite / Cobalt as the selected direction, with the
+reason (the shell must read cold; cobalt reads as a data hue) and a pointer here
+for the rejected alternatives. `DESIGN.md` sits above `tasks/` in the
+documentation hierarchy, so the selection had to live there or the next screen
+pass would re-litigate it.
+
+Slate and Ink were then deleted from the export: two entries from the
+`directions` array, their four CSS theme blocks, two nav links, and the
+per-direction `ratios` ternary (now a plain dark/light conditional, since `id` no
+longer varies). Three intro strings asserted three directions and were false
+after the prune — the `h1` ("Three instruments"), "Each direction now answers…"
+and "prove that each direction can carry…" — all corrected.
+
+Re-verified after pruning: one `.direction` section, two theme panels, nav shows
+only Graphite, `theme-note` renders Graphite's own ratios (6.22:1 dark, 4.64:1
+light). Tokens resolve in both panels (`#0c0d0f`/`#7898ff` dark,
+`#f7f8fa`/`#315fcc` light), Geist intact, `--color-positive-delta` still absent.
+The D2/D3 fixes survived: resumable border `rgb(120,152,255)`, `.delta`
+`tabular-nums` with its `↓` glyph, desktop grid `573px 80px 74px 24px`. No
+stale copy, no horizontal overflow, no JS errors.
+
+Label-association issues fell from 36 to 12, which is the expected
+three-directions-to-one reduction rather than a fix — D5 is still open.
 
 ### Technical decisions and rationale
 
