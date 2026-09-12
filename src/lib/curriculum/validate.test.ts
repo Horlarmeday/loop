@@ -356,9 +356,9 @@ describe('validate(graph)', () => {
 
       expect(() => validate(authoredCurriculum)).not.toThrow();
 
-      // Acceptance criterion: 4 topics, ~10 concepts each
-      expect(authoredTopics).toHaveLength(4);
-      expect(authoredConcepts.length).toBeGreaterThanOrEqual(40);
+      // Acceptance criterion: 6 topics, ~10 concepts each
+      expect(authoredTopics).toHaveLength(6);
+      expect(authoredConcepts.length).toBeGreaterThanOrEqual(60);
 
       const topicCounts = new Map<string, number>();
       for (const concept of authoredConcepts) {

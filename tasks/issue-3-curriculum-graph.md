@@ -38,11 +38,13 @@ Brief: GitHub Issue #3 · decisions: `docs/adr/0001-hybrid-curriculum.md`, `docs
       AC: rejects cycles, orphans, unresolved dependencies, cross-topic dependencies, and duplicates.
 - [x] 4. Tier-1 unit tests for `validate` (`src/lib/curriculum/validate.test.ts`). _(M)_
       AC: unit tests for each failure mode and valid graphs; passes fast with no I/O.
-- [x] 5. Hand-author the four curriculum graphs (~10 concepts each):
+- [x] 5. Hand-author the six curriculum graphs (~10 concepts each):
       - [x] `src/lib/curriculum/data/system-design.ts` _(M)_
       - [x] `src/lib/curriculum/data/frontend-internals.ts` _(M)_
       - [x] `src/lib/curriculum/data/postgres.ts` _(M)_
       - [x] `src/lib/curriculum/data/behavioral.ts` _(M)_
+      - [x] `src/lib/curriculum/data/backend-rest-apis.ts` _(M)_
+      - [x] `src/lib/curriculum/data/nodejs.ts` _(M)_
       - [x] `src/lib/curriculum/data/index.ts` (aggregate `authoredCurriculum`) _(S)_
       AC: each concept has a substantive summary; authored graphs pass `validate`.
 - [x] 6. Database seed script (`prisma/seed.ts`) and npm script `db:seed`. _(M)_
@@ -70,11 +72,13 @@ Brief: GitHub Issue #3 · decisions: `docs/adr/0001-hybrid-curriculum.md`, `docs
    - Intratopic prerequisite boundaries preventing cross-topic edges (`CROSS_TOPIC_DEPENDENCY`).
    - Acyclic graph traversal using DFS cycle detection with cycle path reporting (`CYCLE`).
    - Orphan node prevention: rejects isolated concepts (0 prerequisites and 0 dependents in multi-node topics) and unreachable subgraphs without roots (`ORPHAN`).
-3. **Curriculum Graph Authoring (`src/lib/curriculum/data/`)**: Authored 4 topics and 41 concepts with substantive teaching summaries:
+3. **Curriculum Graph Authoring (`src/lib/curriculum/data/`)**: Authored 6 topics and 61 concepts with substantive teaching summaries:
    - `system-design`: 11 concepts (`sd-framework` -> `capacity-estimation`, `api-design`, `caching-basics` -> `cache-invalidation` -> `cache-stampede`, `scaling-reads` -> `replication-lag` -> `version-tracking`, `system-tradeoffs` -> `async-processing-queues`).
    - `frontend-internals`: 10 concepts (`js-event-loop` -> `closures-scope` -> `prototypes-this`, `browser-rendering-pipeline` -> `web-performance-vitals`, `network-security-browser`, `react-reconciliation` -> `react-hooks-pitfalls`, `rendering-performance`, `client-state-architecture`).
    - `postgres`: 10 concepts (`pg-relational-modeling` -> `pg-indexing-btree` -> `pg-specialized-indexes`, `pg-query-planner-explain`, `pg-mvcc-mechanics` -> `pg-isolation-levels` -> `pg-concurrency-locking` -> `pg-zero-downtime-migrations`, `pg-replication-wal`, `pg-partitioning`).
    - `behavioral`: 10 concepts (`behavioral-framework-star` -> `conflict-resolution` -> `influencing-without-authority`, `incident-ownership` -> `owning-failure-pivots`, `mentorship-growth` -> `high-bar-code-review`, `cross-functional-alignment` -> `driving-ambiguous-initiatives`, `managing-technical-debt`).
+   - `backend-rest-apis`: 10 concepts (`rest-principles-http` -> `api-versioning-evolution`, `api-idempotency`, `api-pagination-filtering`, `api-rate-limiting`, `auth-tokens-oauth` -> `api-authorization-rbac`, `input-validation-serialization`, `backend-caching-http`, `api-observability-tracing`).
+   - `nodejs`: 10 concepts (`node-event-loop-libuv` -> `node-process-thread-pool` -> `node-clustering-workers`, `node-native-addons-napi`, `node-streams-backpressure` -> `node-buffer-binary-data`, `node-memory-gc-debugging`, `node-module-system`, `node-error-handling-signals`, `node-async-context-tracking`).
 4. **Database Seeding (`prisma/seed.ts` & `package.json`)**: Pre-validates the authored graph in memory with `validate(authoredCurriculum)` before executing writes; idempotently upserts all topics and concepts. Configured under `"prisma": { "seed": "jiti prisma/seed.ts" }` and `pnpm db:seed`.
 5. **Runtime Database Query Interface (`src/lib/curriculum/index.ts`)**: Clean repository layer querying topics and concepts from Postgres (`getTopics`, `getTopic`, `getConceptsByTopic`, `getConcept`, `getAllConcepts`), ensuring the application reads curriculum from data rather than TS modules at runtime ([[adr-0001]]).
 
@@ -86,8 +90,8 @@ Brief: GitHub Issue #3 · decisions: `docs/adr/0001-hybrid-curriculum.md`, `docs
 
 ### Testing evidence
 
-1. **Unit tests (`pnpm test`)**: 33 tests passing across 5 test files in 266ms:
-   - `src/lib/curriculum/validate.test.ts`: 12 tests verifying valid graphs, direct/indirect/self cycles, orphan nodes, unresolvable dependencies, cross-topic dependencies, duplicate IDs, and complete authored curriculum graphs.
+1. **Unit tests (`pnpm test`)**: 33 tests passing across 5 test files in 257ms:
+   - `src/lib/curriculum/validate.test.ts`: 12 tests verifying valid graphs, direct/indirect/self cycles, orphan nodes, unresolvable dependencies, cross-topic dependencies, duplicate IDs, and complete authored curriculum graphs across all 6 topics and 61 concepts.
    - `src/lib/curriculum/index.test.ts`: 5 tests verifying mock-based database queries for all runtime accessor methods.
 2. **Lint and Typecheck**:
    - `pnpm lint`: 0 errors, vendor SDK boundaries strictly respected.
@@ -97,13 +101,13 @@ Brief: GitHub Issue #3 · decisions: `docs/adr/0001-hybrid-curriculum.md`, `docs
    - `pnpm db:seed` run:
      ```
      Validating authored curriculum graph before seeding...
-     Curriculum graph valid: 4 topics, 41 concepts.
+     Curriculum graph valid: 6 topics, 61 concepts.
      Upserting topics...
      Upserting concepts...
-     Seeded successfully: 4 topics, 41 concepts.
+     Seeded successfully: 6 topics, 61 concepts.
      ```
    - Re-running `pnpm db:seed` produces identical output without duplicating rows or erroring.
 4. **PostgreSQL verification**:
-   - `SELECT id, title FROM "Topic";` -> 4 rows (`system-design`, `frontend-internals`, `postgres`, `behavioral`).
-   - `SELECT "topicId", count(*) FROM "Concept" GROUP BY "topicId";` -> 4 rows (11, 10, 10, 10).
+   - `SELECT id, title FROM "Topic";` -> 6 rows (`backend-rest-apis`, `behavioral`, `frontend-internals`, `nodejs`, `postgres`, `system-design`).
+   - `SELECT "topicId", count(*) FROM "Concept" GROUP BY "topicId";` -> 6 rows (10, 10, 10, 10, 10, 11).
 
