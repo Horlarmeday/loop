@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toRoomView } from './session-view';
+import { toRoomView, toTurnView } from './session-view';
 import type { SessionConfig } from '@/lib/session/types';
 
 const config: SessionConfig = {
@@ -24,6 +24,56 @@ const session = {
     { id: 'm3', role: 'ASSISTANT', content: 'What breaks first?' },
   ],
 };
+
+describe('toTurnView', () => {
+  const result = {
+    state: { phase: 'PROBING' },
+    isCompleted: false,
+    interviewerMessage: { content: 'What breaks first?' },
+    // Everything the turn response used to carry, and must not any more.
+    session: { tokensIn: 130, tokensOut: 40, costUsd: 0.000045 },
+    userMessage: { id: 'm2', content: 'Write-through.' },
+  };
+
+  it('carries neither the phase nor the running spend into the room', () => {
+    const serialised = JSON.stringify(toTurnView(result));
+
+    // `phase` is the value isFollowUp exists to reduce to a boolean; tokens and
+    // cost are a spend readout with no place in the room ([[adr-0005]]).
+    for (const forbidden of [
+      'phase',
+      'PROBING',
+      'tokensIn',
+      'tokensOut',
+      'costUsd',
+      'conceptId',
+    ]) {
+      expect(serialised).not.toContain(forbidden);
+    }
+  });
+
+  it('marks a probe as a follow-up and a fresh question as not', () => {
+    expect(toTurnView(result).prompt).toEqual({
+      content: 'What breaks first?',
+      isFollowUp: true,
+    });
+
+    expect(
+      toTurnView({ ...result, state: { phase: 'ASKING' } }).prompt?.isFollowUp,
+    ).toBe(false);
+  });
+
+  it('has no prompt when the interview ended on this turn', () => {
+    const ended = toTurnView({
+      ...result,
+      isCompleted: true,
+      interviewerMessage: null,
+    });
+
+    expect(ended.prompt).toBeNull();
+    expect(ended.isCompleted).toBe(true);
+  });
+});
 
 describe('toRoomView', () => {
   it('never carries a counter the room must not infer', () => {

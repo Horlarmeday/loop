@@ -312,18 +312,19 @@ consumed here, not re-minted:
 
 ### G5 — Behaviour · large
 
-- [ ] Submit: `POST /api/sessions/[id]/messages`; answer leaves the screen; waiting;
+- [x] Submit: `POST /api/sessions/[id]/messages`; answer leaves the screen; waiting;
       new prompt replaces the old (one prompt at a time, no scrolling thread)
-- [ ] **Preserve the typed answer across every failure.** Losing it is "the failure
+- [x] **Preserve the typed answer across every failure.** Losing it is "the failure
       that would actually make them close the tab" (Pass 2 §7i). The answer must
       survive a 429, 503 and 502, and repopulate the composer on retry
-- [ ] Retry resubmits the preserved answer (depends on B2 for the 502 case)
-- [ ] Quota-exhausted disables retry and surfaces `Retry-After` as a wait, without
+- [x] Retry resubmits the preserved answer (depends on B2 for the 502 case) —
+      and the *revised* answer if the user edited it, since the composer stays live
+- [x] Quota-exhausted disables retry and surfaces the wait as copy, without
       a countdown that reads as a timer
-- [ ] End → dialog → `POST .../end` → complete state
-- [ ] Transcript toggle; **closed on every load**, including after a refresh
+- [x] End → dialog → `POST .../end` → complete state, **only once the server agrees**
+- [x] Transcript toggle; **closed on every load**, including after a refresh
       mid-interview (ADR 0004 — it is a crutch, not a layout preference)
-- [ ] Completion: dwell on the complete state. It is "a real state with a real
+- [x] Completion: dwell on the complete state. It is "a real state with a real
       dwell time, not a flash before a redirect"
 
 ### G6 — Accessibility and keyboard · medium
@@ -757,6 +758,53 @@ room does not submit. Its three variants, the preserved answer and the
 retry/retry-later split are covered only at the `useRoom` level. G5 wires
 submission, and the banner must get room-level coverage there rather than being
 assumed correct because it compiles.
+
+### §4 G5 — Behaviour (complete)
+
+`LiveRoom` owns the network so `Room` stays a pure function of state and the page
+above it stays a server component. Submit → waiting → the new prompt replaces the
+old; failures return the room to answering with the answer still editable; end
+waits for the server.
+
+**A second leak, on the path that never had a guard.** `toRoomView` protected the
+GET route from B4 onward, but `POST .../messages` was still returning
+`phase: 'PROBING'` verbatim — the exact value `isFollowUp` exists to reduce to a
+boolean — plus `tokensIn`, `tokensOut`, `costUsd` and `conceptId`. Every turn was
+handing the room a spend readout and the phase it must not know. `toTurnView` now
+projects it, with tests asserting each forbidden key is absent, and the
+completion case asserts `SCORING` never ships: naming why the interview stopped
+retroactively reveals the turn cap.
+
+**Retry resubmits the current draft, not the failed one.** The composer stays
+editable behind the banner (the reviewer's fix), so the answer read at retry time
+is whatever is in it now. A test edits the answer after the failure and asserts
+the retry carried the revision.
+
+**I shipped a crash and found it by running the tests.** `submitTurn`
+dereferenced the resolved turn directly, so any handler resolving `undefined`
+threw inside the state updater and took the entire room down mid-interview —
+losing the answer the user had just typed, the one outcome all of this failure
+handling exists to prevent. An empty or malformed turn is now treated as an
+unusable response. The regression test was verified by reverting the guard: it
+fails with `TypeError: Cannot read properties of undefined` and passes restored.
+
+**A circular import, accepted deliberately.** `room.tsx` imports `TurnFailed`
+from `live-room.tsx`, which imports `Room` back. `tsc`, vitest and the production
+build all resolve it, but it is a wart: `TurnFailed` is a state concern and
+belongs beside `toFailure` in `use-room.ts`. Left as-is rather than moved
+mid-slice; worth tidying before the room grows further.
+
+```
+pnpm test        18 files, 206 passed (was 194)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+pnpm build       compiles
+```
+
+**The G4 gap is closed.** `FailureBanner` now has room-level coverage: all three
+statuses, the preserved answer, the retry/retry-later split, and an assertion
+that the banner never echoes provider text or a status code.
 
 ### Discovered limitations
 

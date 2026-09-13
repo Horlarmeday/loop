@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { getSessionWithConfig, toRoomView } from '@/lib/interview';
 import { SessionError } from '@/lib/session';
-import { Room } from './room';
+import { LiveRoom } from './live-room';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,5 +35,5 @@ export default async function InterviewPage(props: {
     throw error;
   }
 
-  return <Room view={view} />;
+  return <LiveRoom view={view} />;
 }

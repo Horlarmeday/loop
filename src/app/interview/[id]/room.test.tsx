@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FailureBanner } from './components';
@@ -150,7 +150,12 @@ describe('Room', () => {
   });
 
   it('submits the answer with ⌘↵ as well as the button', async () => {
-    const onSubmit = vi.fn();
+    // Resolves a real turn: Room awaits this and drives the state machine on
+    // the result, so a void mock would exercise the failure path instead.
+    const onSubmit = vi.fn().mockResolvedValue({
+      prompt: { content: 'What breaks first?', isFollowUp: true },
+      isCompleted: false,
+    });
     render(<Room view={view} onSubmit={onSubmit} />);
 
     await userEvent.type(
@@ -160,8 +165,16 @@ describe('Room', () => {
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
     expect(onSubmit).toHaveBeenCalledWith('Write-through.');
 
+    // A completed turn empties the composer, so the button path needs its own
+    // answer — submitting nothing is refused, which is the correct behaviour.
+    await waitFor(() =>
+      expect(screen.getByLabelText('Your answer')).toHaveValue(''),
+    );
+    await userEvent.type(screen.getByLabelText('Your answer'), 'And a second.');
     await userEvent.click(screen.getByRole('button', { name: /Submit/ }));
+
     expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onSubmit).toHaveBeenLastCalledWith('And a second.');
   });
 
   it('will not submit an empty answer', () => {
@@ -198,7 +211,9 @@ describe('Room', () => {
         />,
       );
 
-      expect(screen.getByRole('button', { name: 'Retry later' })).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: 'Retry later' }),
+      ).toBeDisabled();
       expect(
         screen.getByRole('button', { name: 'End session' }),
       ).toBeInTheDocument();

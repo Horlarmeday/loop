@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUser } from '@/lib/auth';
-import { advanceInterviewSession, StateMachineError } from '@/lib/interview';
+import {
+  advanceInterviewSession,
+  StateMachineError,
+  toTurnView,
+} from '@/lib/interview';
 import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
 import { SessionError } from '@/lib/session';
 
@@ -48,32 +52,10 @@ export async function POST(
       signal: request.signal,
     });
 
-    return NextResponse.json(
-      {
-        messageId: result.userMessage.id,
-        sessionId: id,
-        role: result.userMessage.role,
-        content: result.userMessage.content,
-        createdAt: result.userMessage.createdAt,
-        phase: result.state.phase,
-        isCompleted: result.isCompleted,
-        tokensIn: result.session.tokensIn,
-        tokensOut: result.session.tokensOut,
-        costUsd: result.session.costUsd,
-        interviewerMessage: result.interviewerMessage
-          ? {
-              id: result.interviewerMessage.id,
-              role: result.interviewerMessage.role,
-              content: result.interviewerMessage.content,
-              conceptId: result.interviewerMessage.conceptId,
-              tokensIn: result.interviewerMessage.tokensIn,
-              tokensOut: result.interviewerMessage.tokensOut,
-              createdAt: result.interviewerMessage.createdAt,
-            }
-          : null,
-      },
-      { status: 201 },
-    );
+    // ! Projected, never the raw result. This path shipped `phase` verbatim —
+    // ! the value isFollowUp exists to reduce to a boolean — alongside running
+    // ! token counts and cost, all of which the room must not show or infer.
+    return NextResponse.json(toTurnView(result), { status: 201 });
   } catch (error) {
     if (error instanceof SessionError) {
       switch (error.code) {

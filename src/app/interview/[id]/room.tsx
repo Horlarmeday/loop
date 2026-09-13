@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import type { RoomView } from '@/lib/interview/session-view';
+import { useCallback, useEffect } from 'react';
+import type { RoomView, TurnView } from '@/lib/interview/session-view';
 import {
   Composer,
   EndSessionDialog,
@@ -12,7 +12,8 @@ import {
   TranscriptPanel,
   WaitingIndicator,
 } from './components';
-import { useRoom } from './use-room';
+import { TurnFailed } from './live-room';
+import { toFailure, useRoom } from './use-room';
 
 const STYLE_LABELS: Record<string, string> = {
   startup: 'Startup',
@@ -37,7 +38,8 @@ const TOPIC_LABELS: Record<string, string> = {
 
 export interface RoomProps {
   view: RoomView;
-  onSubmit?: (answer: string) => void;
+  /** Resolves with the next turn, or rejects carrying a RoomFailure. */
+  onSubmit?: (answer: string) => TurnView | Promise<TurnView>;
   /** Rejects if the session could not be ended; the room stays live. */
   onEnd?: () => void | Promise<void>;
 }
@@ -53,6 +55,35 @@ export interface RoomProps {
 export function Room({ view, onSubmit, onEnd }: RoomProps) {
   const room = useRoom(view);
   const { state, toggleTranscript, setEndDialogOpen } = room;
+
+  // ! The draft is read at call time rather than captured, so a retry resubmits
+  // ! whatever is in the composer now — the user may have revised it after the
+  // ! failure, which is the reason the composer stays editable.
+  const submitTurn = useCallback(
+    async (answer: string) => {
+      if (!onSubmit || answer.trim().length === 0) return;
+
+      room.beginTurn();
+      try {
+        const turn = await onSubmit(answer);
+
+        // ! A resolved-but-empty turn is a failure, not a crash. Dereferencing
+        // ! it threw inside the state updater and took the whole room down
+        // ! mid-interview, losing the answer the user had just written — the
+        // ! one outcome the failure handling exists to prevent.
+        if (!turn || typeof turn.isCompleted !== 'boolean') {
+          throw new TurnFailed(toFailure(502)!);
+        }
+
+        room.completeTurn(turn);
+      } catch (error) {
+        room.failTurn(
+          error instanceof TurnFailed ? error.failure : toFailure(503)!,
+        );
+      }
+    },
+    [onSubmit, room],
+  );
   const terminal =
     state.phase === 'complete' ||
     state.phase === 'failed' ||
@@ -101,7 +132,7 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
             : 'items-start'
         }`}
       >
-        <Stage room={room} />
+        <Stage room={room} onRetry={() => submitTurn(state.draft)} />
       </main>
 
       {/* ! The composer survives a failure. Unmounting it froze the answer the
@@ -111,7 +142,7 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
         <Composer
           draft={state.draft}
           onDraftChange={room.setDraft}
-          onSubmit={() => onSubmit?.(state.draft)}
+          onSubmit={() => submitTurn(state.draft)}
         />
       )}
 
@@ -136,7 +167,13 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
   );
 }
 
-function Stage({ room }: { room: ReturnType<typeof useRoom> }) {
+function Stage({
+  room,
+  onRetry,
+}: {
+  room: ReturnType<typeof useRoom>;
+  onRetry: () => void;
+}) {
   const { state } = room;
 
   if (
@@ -164,7 +201,7 @@ function Stage({ room }: { room: ReturnType<typeof useRoom> }) {
   const banner = state.failure ? (
     <FailureBanner
       failure={state.failure}
-      onRetry={() => room.beginTurn()}
+      onRetry={onRetry}
       onEnd={() => room.setEndDialogOpen(true)}
     />
   ) : null;

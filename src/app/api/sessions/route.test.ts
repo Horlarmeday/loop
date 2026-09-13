@@ -30,7 +30,7 @@ const endInterviewSessionMock = vi.fn();
 // ! deciding what may reach the browser, so the forbidden-readout tests below
 // ! would assert nothing against a fake. Imported from its own module, which
 // ! this factory does not mock.
-const { toRoomView } = await vi.importActual<
+const { toRoomView, toTurnView } = await vi.importActual<
   typeof import('@/lib/interview/session-view')
 >('@/lib/interview/session-view');
 
@@ -41,6 +41,7 @@ vi.mock('@/lib/interview', () => ({
   getSessionWithConfig: getSessionWithConfigMock,
   recordCandidateAnswer: recordCandidateAnswerMock,
   toRoomView,
+  toTurnView,
   StateMachineError,
 }));
 
@@ -589,14 +590,27 @@ describe('POST /api/sessions/[id]/messages', () => {
 
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body.messageId).toBe('msg-user-1');
-    expect(body.role).toBe('USER');
-    expect(body.phase).toBe('PROBING');
+    expect(body.prompt).toEqual({
+      content: 'How do you handle multi-region stampedes?',
+      isFollowUp: true,
+    });
     expect(body.isCompleted).toBe(false);
-    expect(body.tokensIn).toBe(130);
-    expect(body.tokensOut).toBe(50);
-    expect(body.costUsd).toBe(0.000045);
-    expect(body.interviewerMessage.content).toContain('stampedes');
+
+    // The turn response used to ship the phase verbatim — the value isFollowUp
+    // exists to reduce to a boolean — plus the running spend ([[adr-0005]]).
+    const serialised = JSON.stringify(body);
+    for (const forbidden of [
+      'phase',
+      'PROBING',
+      'turnCount',
+      'probesCount',
+      'tokensIn',
+      'tokensOut',
+      'costUsd',
+      'conceptId',
+    ]) {
+      expect(serialised).not.toContain(forbidden);
+    }
   });
 
   it('maps StateMachineError to 400 without echoing raw exception text', async () => {
@@ -663,9 +677,12 @@ describe('POST /api/sessions/[id]/messages', () => {
 
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body.phase).toBe('SCORING');
     expect(body.isCompleted).toBe(true);
-    expect(body.interviewerMessage).toBeNull();
+    expect(body.prompt).toBeNull();
+
+    // All endings look identical: SCORING would name why the interview
+    // stopped, which retroactively reveals the turn cap (Pass 2 §7g).
+    expect(JSON.stringify(body)).not.toContain('SCORING');
   });
 
   it('surfaces 502 on ModelResponseError during turn advancement', async () => {

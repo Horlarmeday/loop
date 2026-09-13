@@ -75,6 +75,35 @@ export function toRoomView(session: {
   };
 }
 
+export interface TurnView {
+  prompt: { content: string; isFollowUp: boolean } | null;
+  isCompleted: boolean;
+}
+
+/**
+ * Projects a completed turn into what the room may know.
+ *
+ * ! The same allow-list discipline as toRoomView, on the path that had none.
+ * ! The turn response carried `phase` verbatim — the very value isFollowUp
+ * ! exists to reduce to a boolean — plus running token counts and cost, which
+ * ! are a spend readout the room has no business showing ([[adr-0005]]).
+ */
+export function toTurnView(result: {
+  state: { phase: string };
+  isCompleted: boolean;
+  interviewerMessage: { content: string } | null;
+}): TurnView {
+  return {
+    prompt: result.interviewerMessage
+      ? {
+          content: result.interviewerMessage.content,
+          isFollowUp: result.state.phase === 'PROBING',
+        }
+      : null,
+    isCompleted: result.isCompleted,
+  };
+}
+
 /**
  * Whether the live prompt is a follow-up rather than a new question, so the
  * marker survives a reload.
