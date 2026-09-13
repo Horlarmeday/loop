@@ -1,0 +1,348 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const createInterviewSessionMock = vi.fn();
+const getSessionWithConfigMock = vi.fn();
+const recordCandidateAnswerMock = vi.fn();
+
+vi.mock('@/lib/auth', () => ({
+  getCurrentUser: vi
+    .fn()
+    .mockResolvedValue({ id: 'user-1', email: 'owner@loop.local' }),
+}));
+
+vi.mock('@/lib/interview', () => ({
+  createInterviewSession: createInterviewSessionMock,
+  getSessionWithConfig: getSessionWithConfigMock,
+  recordCandidateAnswer: recordCandidateAnswerMock,
+}));
+
+const { POST: createSessionPost } = await import('./route');
+const { GET: getSession } = await import('./[id]/route');
+const { POST: postMessage } = await import('./[id]/messages/route');
+const { ModelResponseError } = await import('@/lib/model/types');
+const { SessionConfigError } = await import('@/lib/session/config');
+const { SessionError } = await import('@/lib/session/errors');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('POST /api/sessions', () => {
+  it('returns 400 on malformed JSON body', async () => {
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: 'invalid-json{',
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain('Invalid JSON');
+  });
+
+  it('returns 400 when user attempts to supply difficulty (ADR-0009)', async () => {
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+        difficulty: 1, // Forbidden user override
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain('Invalid session configuration');
+  });
+
+  it('creates session and returns opening question with conceptId and token counts', async () => {
+    createInterviewSessionMock.mockResolvedValueOnce({
+      session: {
+        id: 'session-42',
+        userId: 'user-1',
+        type: 'INTERVIEW',
+        status: 'ACTIVE',
+        tokensIn: 64,
+        tokensOut: 28,
+        costUsd: 0.0000264,
+        practice: false,
+        config: {
+          topic: 'system-design',
+          style: 'startup',
+          length: 'standard',
+          difficulty: 3,
+          practice: false,
+        },
+      },
+      question: {
+        id: 'seed-sys-cache-inv',
+        topicId: 'system-design',
+        conceptId: 'cache-invalidation',
+        prompt: 'Architect cache invalidation across distributed caches.',
+        focalPoints: ['Write-through vs write-around'],
+      },
+      message: {
+        id: 'msg-1',
+        role: 'ASSISTANT',
+        content: 'Walk me through how you would architect cache invalidation.',
+        conceptId: 'cache-invalidation',
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        tokensIn: 64,
+        tokensOut: 28,
+      },
+    });
+
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.sessionId).toBe('session-42');
+    expect(body.question.conceptId).toBe('cache-invalidation');
+    expect(body.tokensIn).toBe(64);
+    expect(body.tokensOut).toBe(28);
+    expect(body.config.difficulty).toBe(3);
+  });
+
+  it('returns 400 for a topic with no seed question rather than a masked 500', async () => {
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'quantum-computing',
+        style: 'startup',
+        length: 'standard',
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(400);
+    expect(createInterviewSessionMock).not.toHaveBeenCalled();
+  });
+
+  it('surfaces ModelResponseError with 502 without exposing stack traces', async () => {
+    createInterviewSessionMock.mockRejectedValueOnce(
+      new ModelResponseError(
+        'gemini/gemini-3.8-flash returned no text (SAFETY)',
+        {
+          provider: 'gemini',
+          model: 'gemini-3.8-flash',
+          blockReason: 'SAFETY',
+        },
+      ),
+    );
+
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.error).toContain('SAFETY');
+    expect(body.provider).toBe('gemini');
+    expect(body.blockReason).toBe('SAFETY');
+  });
+
+  it('masks unhandled errors with generic 500', async () => {
+    createInterviewSessionMock.mockRejectedValueOnce(
+      new Error('database connection pool exhausted: secret_db_pw'),
+    );
+
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe('Failed to create interview session');
+    expect(JSON.stringify(body)).not.toContain('secret_db_pw');
+  });
+});
+
+describe('GET /api/sessions/[id]', () => {
+  it('returns 200 with session details', async () => {
+    getSessionWithConfigMock.mockResolvedValueOnce({
+      id: 'session-42',
+      status: 'ACTIVE',
+      config: {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+        difficulty: 3,
+        practice: false,
+      },
+      messages: [],
+    });
+
+    const res = await getSession(
+      new Request('http://localhost/api/sessions/session-42'),
+      {
+        params: Promise.resolve({ id: 'session-42' }),
+      },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.id).toBe('session-42');
+  });
+
+  it('maps a typed NOT_FOUND to 404 rather than matching message prose', async () => {
+    getSessionWithConfigMock.mockRejectedValueOnce(
+      new SessionError('NOT_FOUND', "Session 'nope' not found"),
+    );
+
+    const res = await getSession(
+      new Request('http://localhost/api/sessions/nope'),
+      { params: Promise.resolve({ id: 'nope' }) },
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  it('maps a typed FORBIDDEN to 403', async () => {
+    getSessionWithConfigMock.mockRejectedValueOnce(
+      new SessionError('FORBIDDEN', 'Unauthorized access to session'),
+    );
+
+    const res = await getSession(
+      new Request('http://localhost/api/sessions/session-42'),
+      { params: Promise.resolve({ id: 'session-42' }) },
+    );
+
+    expect(res.status).toBe(403);
+  });
+
+  it('does not turn an unrelated error mentioning "not found" into a 404', async () => {
+    getSessionWithConfigMock.mockRejectedValueOnce(
+      new Error('relation "Concept" not found'),
+    );
+
+    const res = await getSession(
+      new Request('http://localhost/api/sessions/session-42'),
+      { params: Promise.resolve({ id: 'session-42' }) },
+    );
+
+    expect(res.status).toBe(500);
+  });
+
+  it('returns 500 if session config in DB is stale or invalid', async () => {
+    getSessionWithConfigMock.mockRejectedValueOnce(
+      new SessionConfigError('Session config shape is invalid or stale', {
+        code: 'STALE_CONFIG',
+      }),
+    );
+
+    const res = await getSession(
+      new Request('http://localhost/api/sessions/session-42'),
+      {
+        params: Promise.resolve({ id: 'session-42' }),
+      },
+    );
+
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.code).toBe('STALE_CONFIG');
+  });
+});
+
+describe('POST /api/sessions/[id]/messages', () => {
+  it('returns 400 on empty content', async () => {
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: '   ' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('maps a typed NOT_ACTIVE to 409 without echoing raw exception text', async () => {
+    recordCandidateAnswerMock.mockRejectedValueOnce(
+      new SessionError(
+        'NOT_ACTIVE',
+        'Cannot record answer on FAILED session at pg://internal',
+      ),
+    );
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(JSON.stringify(body)).not.toContain('pg://internal');
+  });
+
+  it('persists candidate answer and returns 201', async () => {
+    recordCandidateAnswerMock.mockResolvedValueOnce({
+      message: {
+        id: 'msg-ans-1',
+        sessionId: 'session-42',
+        role: 'USER',
+        content: 'I would use write-through cache.',
+        createdAt: new Date(),
+      },
+    });
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'I would use write-through cache.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.messageId).toBe('msg-ans-1');
+    expect(body.role).toBe('USER');
+  });
+});
