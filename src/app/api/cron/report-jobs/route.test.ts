@@ -71,7 +71,9 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
     const originalEnv = env.NODE_ENV;
     env.NODE_ENV = 'production';
     try {
-      const res = await GET(new Request('http://localhost/api/cron/report-jobs'));
+      const res = await GET(
+        new Request('http://localhost/api/cron/report-jobs'),
+      );
       expect(res.status).toBe(401);
       const body = await res.json();
       expect(body.error).toBe('Unauthorized');
@@ -99,7 +101,9 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
   });
 
   it('masks internal error when sweepReportJobs throws', async () => {
-    sweepReportJobsMock.mockRejectedValue(new Error('database connection pool exhausted: secret_pw'));
+    sweepReportJobsMock.mockRejectedValue(
+      new Error('database connection pool exhausted: secret_pw'),
+    );
 
     const res = await GET(new Request('http://localhost/api/cron/report-jobs'));
 

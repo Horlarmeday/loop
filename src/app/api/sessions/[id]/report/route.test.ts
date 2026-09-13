@@ -5,7 +5,9 @@ const reportFindUniqueMock = vi.fn();
 const reportJobFindUniqueMock = vi.fn();
 
 vi.mock('@/lib/auth', () => ({
-  getCurrentUser: vi.fn().mockResolvedValue({ id: 'user-1', email: 'test@example.com' }),
+  getCurrentUser: vi
+    .fn()
+    .mockResolvedValue({ id: 'user-1', email: 'test@example.com' }),
 }));
 
 vi.mock('@/lib/db', () => ({
@@ -32,9 +34,12 @@ describe('GET /api/sessions/[id]/report (Tier-1)', () => {
   it('returns 404 when session does not exist', async () => {
     sessionFindUniqueMock.mockResolvedValue(null);
 
-    const res = await GET(new Request('http://localhost/api/sessions/sess-1/report'), {
-      params: Promise.resolve({ id: 'sess-1' }),
-    });
+    const res = await GET(
+      new Request('http://localhost/api/sessions/sess-1/report'),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
 
     expect(res.status).toBe(404);
     const body = await res.json();
@@ -42,11 +47,17 @@ describe('GET /api/sessions/[id]/report (Tier-1)', () => {
   });
 
   it('returns 403 when session belongs to a different user', async () => {
-    sessionFindUniqueMock.mockResolvedValue({ id: 'sess-1', userId: 'other-user' });
-
-    const res = await GET(new Request('http://localhost/api/sessions/sess-1/report'), {
-      params: Promise.resolve({ id: 'sess-1' }),
+    sessionFindUniqueMock.mockResolvedValue({
+      id: 'sess-1',
+      userId: 'other-user',
     });
+
+    const res = await GET(
+      new Request('http://localhost/api/sessions/sess-1/report'),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
 
     expect(res.status).toBe(403);
     const body = await res.json();
@@ -70,9 +81,12 @@ describe('GET /api/sessions/[id]/report (Tier-1)', () => {
       attempts: 1,
     });
 
-    const res = await GET(new Request('http://localhost/api/sessions/sess-1/report'), {
-      params: Promise.resolve({ id: 'sess-1' }),
-    });
+    const res = await GET(
+      new Request('http://localhost/api/sessions/sess-1/report'),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -91,9 +105,12 @@ describe('GET /api/sessions/[id]/report (Tier-1)', () => {
       lastError: null,
     });
 
-    const res = await GET(new Request('http://localhost/api/sessions/sess-1/report'), {
-      params: Promise.resolve({ id: 'sess-1' }),
-    });
+    const res = await GET(
+      new Request('http://localhost/api/sessions/sess-1/report'),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -112,9 +129,12 @@ describe('GET /api/sessions/[id]/report (Tier-1)', () => {
       lastError: 'Postgres connection pool exhausted: secret_database_key',
     });
 
-    const res = await GET(new Request('http://localhost/api/sessions/sess-1/report'), {
-      params: Promise.resolve({ id: 'sess-1' }),
-    });
+    const res = await GET(
+      new Request('http://localhost/api/sessions/sess-1/report'),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -124,11 +144,16 @@ describe('GET /api/sessions/[id]/report (Tier-1)', () => {
   });
 
   it('masks unhandled errors with generic 500', async () => {
-    sessionFindUniqueMock.mockRejectedValue(new Error('FATAL: secret_internal_db_error'));
+    sessionFindUniqueMock.mockRejectedValue(
+      new Error('FATAL: secret_internal_db_error'),
+    );
 
-    const res = await GET(new Request('http://localhost/api/sessions/sess-1/report'), {
-      params: Promise.resolve({ id: 'sess-1' }),
-    });
+    const res = await GET(
+      new Request('http://localhost/api/sessions/sess-1/report'),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
 
     expect(res.status).toBe(500);
     const body = await res.json();

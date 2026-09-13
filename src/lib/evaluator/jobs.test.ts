@@ -31,9 +31,8 @@ vi.mock('./evaluator', () => ({
   evaluateSession: evaluateSessionMock,
 }));
 
-const { enqueueReportJob, processReportJob, sweepReportJobs } = await import(
-  './jobs'
-);
+const { enqueueReportJob, processReportJob, sweepReportJobs } =
+  await import('./jobs');
 
 describe('ReportJob Runner & Cron Sweep (Tier-1)', () => {
   beforeEach(() => {
@@ -121,7 +120,10 @@ describe('ReportJob Runner & Cron Sweep (Tier-1)', () => {
       reportJobUpdateManyMock.mockResolvedValue({ count: 1 });
       reportJobFindUniqueMock.mockResolvedValue(activeJob);
       evaluateSessionMock.mockResolvedValue({});
-      reportJobUpdateMock.mockResolvedValue({ ...activeJob, status: 'COMPLETED' });
+      reportJobUpdateMock.mockResolvedValue({
+        ...activeJob,
+        status: 'COMPLETED',
+      });
 
       const result = await processReportJob('job-1');
 
@@ -177,7 +179,10 @@ describe('ReportJob Runner & Cron Sweep (Tier-1)', () => {
       reportJobUpdateManyMock.mockResolvedValue({ count: 1 });
       reportJobFindUniqueMock.mockResolvedValue(activeJob);
       evaluateSessionMock.mockRejectedValue(new Error('Network timeout'));
-      reportJobUpdateMock.mockResolvedValue({ ...activeJob, status: 'PENDING' });
+      reportJobUpdateMock.mockResolvedValue({
+        ...activeJob,
+        status: 'PENDING',
+      });
 
       const result = await processReportJob('job-1');
 
@@ -217,7 +222,9 @@ describe('ReportJob Runner & Cron Sweep (Tier-1)', () => {
           where: { id: 'job-1' },
           data: expect.objectContaining({
             status: 'FAILED',
-            lastError: expect.stringContaining('Evaluator failed after 1 retry'),
+            lastError: expect.stringContaining(
+              'Evaluator failed after 1 retry',
+            ),
             lockedAt: null,
           }),
         }),
@@ -234,9 +241,14 @@ describe('ReportJob Runner & Cron Sweep (Tier-1)', () => {
 
       reportJobUpdateManyMock.mockResolvedValue({ count: 1 });
       reportJobFindUniqueMock.mockResolvedValue(activeJob);
-      evaluateSessionMock.mockRejectedValue(new Error('Unique constraint violation'));
+      evaluateSessionMock.mockRejectedValue(
+        new Error('Unique constraint violation'),
+      );
       reportFindUniqueMock.mockResolvedValue({ id: 'rep-existing' });
-      reportJobUpdateMock.mockResolvedValue({ ...activeJob, status: 'COMPLETED' });
+      reportJobUpdateMock.mockResolvedValue({
+        ...activeJob,
+        status: 'COMPLETED',
+      });
 
       const result = await processReportJob('job-1');
 
@@ -255,7 +267,11 @@ describe('ReportJob Runner & Cron Sweep (Tier-1)', () => {
 
   describe('sweepReportJobs', () => {
     it('sweeps candidate jobs and transitions expired poison-pill jobs to FAILED', async () => {
-      const pendingJob = { id: 'job-p', sessionId: 'sess-p', status: 'PENDING' };
+      const pendingJob = {
+        id: 'job-p',
+        sessionId: 'sess-p',
+        status: 'PENDING',
+      };
       const expiredJob = {
         id: 'job-e',
         sessionId: 'sess-e',

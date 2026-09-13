@@ -63,7 +63,11 @@ describe('Evaluator Schema (Tier-1)', () => {
       const result = schema.safeParse(withHallucination);
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues[0].path).toEqual(['strengths', 0, 'conceptId']);
+        expect(result.error.issues[0].path).toEqual([
+          'strengths',
+          0,
+          'conceptId',
+        ]);
       }
     });
 
