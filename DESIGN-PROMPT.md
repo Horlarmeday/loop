@@ -7,7 +7,8 @@
 > | Pass | Issue | Scope | Status |
 > |---|---|---|---|
 > | 1 | #2 | Visual foundation — tokens, themes, type, charts, primitives | Delivered → `designs/loop-visual-foundation.html`, Graphite / Cobalt selected |
-> | 2 | #6 | Interview room (text) | Not yet run |
+> | 2 | #6 | Interview room (text) | Delivered → `designs/interview-room.html`, shipped as `/interview/[id]` |
+> | 3 | #32 | Session setup — the doorway into the room | Not yet run |
 
 ---
 
@@ -489,3 +490,199 @@ Additionally:
   cases here, not edge cases.
 - It is recognisably the same product as the Pass 1 foundation, built from its
   tokens rather than beside them.
+
+---
+
+# Pass 3 — Session Setup, the doorway into the room (issue #32)
+
+> Prompt for Open Design, covering GitHub issue #32 — *Session setup screen + the
+> way into the room*. Reads on top of Pass 1's foundation and Pass 2's delivered
+> room. Sources: `DESIGN.md` §1, §5, §7 · `docs/adr/0009` (the system owns
+> difficulty; practice is the escape hatch) · `docs/adr/0006` (a verdict the user
+> would believe) · `docs/adr/0012` (opened daily) · `docs/adr/0013` (design-first).
+
+## 1. What to design
+
+The screen that starts an interview. Four choices and one action:
+
+```
+[ topic ]  [ style ]  [ length ]
+[ ] Practice — excluded from the Readiness Verdict
+[ START INTERVIEW ]
+```
+
+Submitting creates the session and goes straight into the room. There is no
+confirmation step, no summary page, no "review your settings" interstitial.
+
+**Build from the delivered system.** `designs/loop-visual-foundation.html` is the
+Graphite / Cobalt foundation — tokens, type scale, buttons, fields, markers.
+`designs/interview-room.html` is the room this screen opens onto. Use their custom
+properties and primitives. Do not introduce new tokens, a new accent, or a second
+type scale. If the screen genuinely needs something the system lacks, add it in
+the system's idiom and say so explicitly in a note.
+
+## 2. Why this screen is harder than it looks
+
+**It is the one place a user expects a difficulty dial, and it must not have one.**
+`docs/adr/0009` gives difficulty to the system, because a readiness verdict the
+user would believe cannot coexist with a user who picks an easy interview on a bad
+day and banks a flattering report. The API enforces this — the input schema is
+`.strict()` and rejects a supplied `difficulty` — but a *design* that implies a
+difficulty control, or that reads as "configure your interview", is fighting the
+decision the schema is defending. The absence must feel like it was never on
+offer, not like a control was removed.
+
+**It is the screen before the calm one.** The room is a focused dark space with a
+lit question and almost nothing else. Arriving there from a busy configuration
+form is a jolt. This screen is the *doorway* to that room — same register, same
+quiet — not a settings page bolted to its front.
+
+**It is the front door of a product that must be opened daily** (`docs/adr/0012`).
+It is seen more often than any other screen, and it is seen at the moment the user
+has the least momentum: at night, after work, deciding whether to do this at all.
+Friction here costs sessions. So does ceremony.
+
+## 3. The composition, decided
+
+Settled. Do not re-open these; design within them.
+
+**One screen, no steps.** Not a wizard, not a multi-step flow, not a modal over a
+dashboard. Every choice is visible at once and the action is always reachable.
+
+**All four choices carry a working default, so the screen is answerable by
+pressing one button.** A user who wants to just start must be able to. The
+defaults are a real design surface: the screen should look complete and
+intentional on arrival, not blank and demanding.
+
+**Practice sits level with the other three choices.** It is a peer input, not a
+footnote, not a region set apart, not an advanced disclosure. `docs/adr/0009`
+keeps practice available precisely so the tool stays pleasant to open daily — the
+same reasoning as `docs/adr/0013`. It must read as a normal thing to choose while
+stating its cost plainly: **this one does not count toward the Readiness Verdict.**
+Not a warning, not a demotion, not a confession. The foundation's `practice` marker
+is the reference, and issue #6 already built the in-room marker this screen's
+promise must match.
+
+**The exact option values are fixed by the API.** Use these labels verbatim — they
+are what the room displays on arrival, and the doorway must not name things
+differently from the room behind it:
+
+- **Topic** (six): System design · Frontend internals · Backend & REST APIs ·
+  Node.js · Postgres · Behavioural
+- **Style** (three): Startup · Big tech · Tough
+- **Length** (three): Quick · Standard · Deep
+
+**Topic treatment is yours to choose.** Six fixed values, and the constraint is
+that it must not read as a settings page. Argue your choice in a note.
+
+**Style and length need to mean something.** "Tough" and "Deep" are the two most
+likely to be misread as difficulty. They are not: style is a flavour of
+interviewer, length is how long you sit there. If a one-line gloss per option is
+what keeps the user from reading them as a difficulty ramp, design that gloss —
+quietly, as description, never as a scale. Do not order, number, or ramp them.
+
+## 4. What must never appear
+
+Absent, not merely styled down. If it can be reached for later, it is wrong.
+
+- **A difficulty control of any kind** — including a slider, a level, a number, a
+  "hard mode" toggle, or style/length presented as an ordered difficulty ramp
+- **Any performance information** — a readiness score, a verdict, a proficiency
+  summary, a trend, a streak, a "you last scored…", a suggested topic framed as a
+  weakness. That is the dashboard's job (#11), not the doorway's
+- Token counts, cost readouts, session ids, phase or state badges — everything the
+  current debug harness shows
+- Encouraging micro-copy. No "You've got this", no "Ready to level up?"
+- A timer, a question count, or anything implying the session's shape. The turn cap
+  and probe budget exist per length and **must never be visible or inferable** —
+  do not render "8 questions", "~20 min", or a dots/segments preview
+
+The user may see what they are choosing. Nothing about how they have performed.
+
+## 5. Tone
+
+Instrument, not invitation. This is the shell register from `DESIGN.md` §1 —
+neutral, precise, gets out of the way. The warmth in this product lives inside
+interviewer dialogue, and there is no dialogue on this screen.
+
+But cold is not the same as austere, and this is the screen that has to be
+*inviting enough to open daily* while promising nothing. That tension is the
+design problem. A screen that feels like a form is wrong; a screen that feels like
+a landing page is more wrong.
+
+One quiet line of orientation is permitted — what this is, what happens next. Not a
+hero, not a tagline, not a value proposition.
+
+## 6. States to deliver
+
+Each as a full-viewport screen, dark and light, at desktop and ~400px.
+
+**a. Default / resting.** The screen on arrival, defaults already chosen, ready to
+submit. **This is the state that decides whether the design succeeds** — it is what
+the user sees every single day.
+
+**b. Practice selected.** The same screen with practice on. Show how the screen
+acknowledges the cost without scolding — and how that reads as a legitimate choice
+rather than a downgrade.
+
+**c. Starting.** The action is pressed and the session is being created. Brief but
+real — a request is in flight and it can fail. It must not look like the room
+loading; the room has its own designed entry.
+
+**d. Creation failed.** `POST /api/sessions` failed — provider unavailable, or the
+request was rejected. The user's four choices **must not be lost**. Offer retry.
+The foundation's error banner is the reference: keep it a banner, not a modal, and
+never echo raw error text.
+
+**e. Empty / first run.** The very first time, before any interview exists. Nothing
+to summarise and nothing to resume. It must not feel broken or unfinished, and it
+must not compensate with encouragement.
+
+## 7. Accessibility and interaction
+
+- **Keyboard-first.** Every choice reachable and settable without a mouse, and the
+  action submittable from anywhere on the screen. Show focus-visible on every
+  control — the foundation makes the focus ring a designed element.
+- **Every label paired with its control** via `for`/`id` or wrapping. Zero "no
+  label associated with a form field" console issues. This is a carried
+  requirement from Pass 1 and a defect Pass 2's export actually shipped.
+- Grouped choices (topic, style, length) need accessible grouping — a `fieldset`
+  and `legend`, or an equivalent that a screen reader announces as a set.
+- The practice opt-in's cost must be *programmatically* associated with the
+  control, not merely adjacent text.
+- Respect `prefers-reduced-motion` on every transition, including (c).
+- WCAG AA for all text in both themes; state the ratios for anything borderline.
+
+## 8. Output
+
+Same technical constraints as Pass 1 §9 — plain semantic HTML + CSS, tokens as
+custom properties, `data-theme` for light, no component library, no build step,
+Tailwind v4 / React 19 / Next.js 16 as the destination.
+
+Additionally:
+
+- **Consume the foundation's tokens; do not redefine them.** The stylesheet should
+  read as an extension of `designs/loop-visual-foundation.html`, not a parallel
+  system. Pass 2's export redeclared the entire palette inline — do not repeat that.
+- Deliver as **one page containing all five states** (§6 a–e), **each with a
+  visible caption naming it**, dark and light, so the set can be judged together.
+  Pass 2's export labelled its states only via `data-state` and a JS switcher,
+  which made the set hard to judge as a whole. Caption them.
+- Static shape and feel only. Submission, validation, routing and state are
+  ordinary implementation work (`docs/adr/0013`).
+- Where a state implies a transition (starting, failing, entering the room),
+  describe the intended motion in a note. Do not build a JS prototype.
+
+## 9. How I will judge this
+
+- **State (a) reads as a doorway to a calm room, not a settings page.** This is the
+  whole issue and it is a judgement call — the reason #32 is HITL. Everything else
+  is secondary.
+- Nothing on screen suggests difficulty is selectable, or that it exists as a dial
+  the user was denied.
+- Nothing on screen tells the user how they are doing, or have done.
+- Practice reads as a legitimate, unembarrassing choice whose cost is unmistakable.
+- Style and length read as *kinds*, not as a difficulty ramp.
+- The screen is answerable in one keypress, and looks complete on arrival.
+- It is recognisably the same product as the room it opens onto, built from the
+  foundation's tokens rather than beside them.

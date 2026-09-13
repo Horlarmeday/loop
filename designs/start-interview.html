@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Loop · Start an interview</title>
+  <style data-od-inline-asset="designs/loop-foundation.css">@layer od-layout {
+  :where(.od-row,.od-row-top,.od-stack,.od-cluster,.od-grid,.od-field) > * { min-width:0; }
+  .od-row { display:flex; align-items:center; gap:var(--od-gap,8px); }
+  .od-row-top { display:flex; align-items:flex-start; gap:var(--od-gap,8px); }
+  .od-stack { display:flex; flex-direction:column; gap:var(--od-gap,8px); }
+  .od-cluster { display:flex; flex-wrap:wrap; align-items:center; gap:var(--od-gap,8px); }
+  .od-grid { display:grid; gap:var(--od-gap,12px); grid-template-columns:repeat(var(--od-cols,3),minmax(0,1fr)); }
+  .od-field { display:grid; gap:var(--od-gap,6px); }
+  .od-fill { flex:1 1 0; min-width:0; }
+  .od-fixed { flex:none; }
+  .od-touch { min-width:44px; min-height:44px; }
+}
+
+:root {
+  color-scheme:dark;
+  --font-ui:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  --color-background-base:#0c0d0f;
+  --color-background-raised:#14161a;
+  --color-background-overlay:#1b1e23;
+  --color-background-sunken:#08090b;
+  --color-border-subtle:#25282e;
+  --color-border-default:#343840;
+  --color-border-strong:#525865;
+  --color-text-primary:#f1f3f5;
+  --color-text-secondary:#b7bcc5;
+  --color-text-tertiary:#8c929e;
+  --color-text-disabled:#626873;
+  --color-accent:#7898ff;
+  --color-accent-hover:#91aaff;
+  --color-accent-active:#6385ee;
+  --color-accent-subtle:#18223e;
+  --color-focus:#a9bcff;
+  --color-danger:#d88e80;
+  --color-danger-subtle:#351f20;
+  --color-unmeasured:#6b7280;
+  --radius:4px;
+  --panel-radius:6px;
+  --space-unit:4px;
+  --ease:cubic-bezier(.2,0,0,1);
+  --shadow-overlay:0 16px 44px rgba(0,0,0,.38);
+}
+
+[data-theme="light"] {
+  color-scheme:light;
+  --color-background-base:#f7f8fa;
+  --color-background-raised:#fff;
+  --color-background-overlay:#fff;
+  --color-background-sunken:#eff1f4;
+  --color-border-subtle:#e2e5e9;
+  --color-border-default:#cbd0d7;
+  --color-border-strong:#8b929d;
+  --color-text-primary:#16181c;
+  --color-text-secondary:#4e5560;
+  --color-text-tertiary:#69717d;
+  --color-text-disabled:#989fa9;
+  --color-accent:#315fcc;
+  --color-accent-hover:#244faf;
+  --color-accent-active:#1d4498;
+  --color-accent-subtle:#e8eeff;
+  --color-focus:#244faf;
+  --color-danger:#a44a3b;
+  --color-danger-subtle:#fae9e5;
+  --color-unmeasured:#787f8a;
+  --shadow-overlay:0 16px 44px rgba(22,24,28,.16);
+}
+
+* { box-sizing:border-box; }
+button,input { font:inherit; }
+button,label,input { -webkit-tap-highlight-color:transparent; }
+
+.button {
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:calc(var(--space-unit) * 2);
+  padding:calc(var(--space-unit) * 2) calc(var(--space-unit) * 3);
+  border:1px solid transparent;
+  border-radius:var(--radius);
+  background:transparent;
+  color:var(--color-text-secondary);
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background 160ms var(--ease),border-color 160ms var(--ease),color 160ms var(--ease),opacity 160ms var(--ease),transform 100ms var(--ease);
+}
+
+.button.primary { background:var(--color-accent); color:var(--color-background-sunken); }
+.button.secondary { border-color:var(--color-border-default); background:var(--color-background-raised); color:var(--color-text-primary); }
+.button.ghost { border-color:transparent; color:var(--color-text-secondary); }
+.button:disabled { border-color:var(--color-border-subtle); background:var(--color-background-sunken); color:var(--color-text-disabled); cursor:not-allowed; }
+
+.control {
+  width:100%;
+  min-height:44px;
+  border:1px solid var(--color-border-default);
+  border-radius:var(--radius);
+  background:var(--color-background-sunken);
+  color:var(--color-text-primary);
+}
+
+.button:focus-visible,.control:focus-visible,.choice:focus-within,.practice-control:focus-within {
+  outline:2px solid var(--color-focus);
+  outline-offset:2px;
+}
+
+.marker {
+  display:inline-flex;
+  align-items:center;
+  gap:calc(var(--space-unit) * 2);
+  color:var(--color-text-secondary);
+  font:600 10px/16px var(--font-mono);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+
+.marker::before { content:""; display:block; width:8px; height:8px; border:1px solid var(--color-border-strong); }
+.marker.practice::before { border-radius:50%; background:repeating-linear-gradient(135deg,transparent 0 2px,var(--color-unmeasured) 2px 3px); }
+
+.banner {
+  display:flex;
+  align-items:flex-start;
+  gap:calc(var(--space-unit) * 3);
+  padding:calc(var(--space-unit) * 3) 0;
+  border-block:1px solid color-mix(in srgb,var(--color-danger) 45%,var(--color-border-default));
+}
+
+.banner-mark {
+  flex:none;
+  display:grid;
+  place-items:center;
+  width:18px;
+  height:18px;
+  margin-top:3px;
+  border:1px solid var(--color-danger);
+  color:var(--color-danger);
+  font:700 10px/1 var(--font-mono);
+}
+
+.banner strong,.banner span { display:block; }
+.banner strong { color:var(--color-danger); font-size:14px; }
+.banner span { margin-top:3px; color:var(--color-text-secondary); font-size:14px; }
+
+@media (hover:hover) {
+  .button:hover { background:var(--color-background-overlay); color:var(--color-text-primary); }
+  .button.primary:hover { background:var(--color-accent-hover); color:var(--color-background-sunken); }
+  .button.secondary:hover { border-color:var(--color-border-strong); }
+}
+
+.button:active { transform:translateY(1px); }
+
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
+</style>
+  <style>
+    [hidden] { display:none!important; }
+    html,body { margin:0; min-height:100%; }
+    body {
+      min-height:100dvh;
+      overflow-x:hidden;
+      background:var(--color-background-base);
+      color:var(--color-text-primary);
+      font:16px/1.55 var(--font-ui);
+    }
+
+    .view { min-height:100dvh; background:var(--color-background-base); }
+    .doorway-screen { min-height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr); }
+    .screen-header {
+      view-transition-name:doorway-header;
+      min-height:64px;
+      display:flex;
+      align-items:center;
+      gap:16px;
+      padding:12px clamp(24px,5vw,64px);
+      border-bottom:1px solid var(--color-border-subtle);
+    }
+    .wordmark { display:block; font-weight:650; letter-spacing:-.02em; }
+    .surface-name { display:block; color:var(--color-text-tertiary); font-size:12px; }
+
++    .screen-main {
+      min-height:0;
+      display:grid;
+      align-items:center;
+      padding:clamp(40px,7vh,80px) clamp(24px,5vw,64px);
+    }
+    .doorway {
+      view-transition-name:doorway-content;
+      width:min(100%,760px);
+      margin-inline:auto;
+    }
+    .orientation {
+      margin:0 0 32px;
+      padding-bottom:20px;
+      border-bottom:1px solid var(--color-border-strong);
+    }
+    .orientation h1 {
+      margin:0;
+      font-size:clamp(30px,4vw,44px);
+      line-height:1.16;
+      letter-spacing:-.035em;
+      font-weight:540;
+    }
+    .orientation p {
+      max-width:52ch;
+      margin:12px 0 0;
+      color:var(--color-text-secondary);
+      font-size:15px;
+    }
+
+    .interview-form { display:grid; gap:24px; }
+    fieldset { min-width:0; margin:0; padding:0; border:0; }
+    legend {
+      width:100%;
+      margin:0 0 8px;
+      color:var(--color-text-secondary);
+      font:600 11px/16px var(--font-mono);
+      letter-spacing:.05em;
+      text-transform:uppercase;
+    }
+
+    .topic-grid {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      border-block:1px solid var(--color-border-default);
+    }
+    .topic-grid .choice:nth-child(odd) { border-right:1px solid var(--color-border-subtle); }
+    .topic-grid .choice:nth-child(n+3) { border-top:1px solid var(--color-border-subtle); }
+    .kind-grid {
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      border-block:1px solid var(--color-border-default);
+    }
+    .kind-grid .choice + .choice { border-left:1px solid var(--color-border-subtle); }
+
+    .choice {
+      position:relative;
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      align-items:start;
+      gap:12px;
+      min-height:52px;
+      padding:12px;
+      color:var(--color-text-secondary);
+      cursor:pointer;
+    }
+    .choice input,.practice-control input {
+      width:16px;
+      height:16px;
+      margin:3px 0 0;
+      accent-color:var(--color-accent);
+    }
+    .choice-copy { display:grid; gap:2px; }
+    .choice-copy strong { display:block; color:var(--color-text-primary); font-size:14px; font-weight:560; }
+    .choice-copy small { display:block; color:var(--color-text-tertiary); font-size:11px; line-height:1.45; }
+    .choice:has(input:checked) { background:var(--color-accent-subtle); }
+    .choice:has(input:checked) .choice-copy strong { color:var(--color-accent-hover); }
+    fieldset:disabled .choice { cursor:default; opacity:.64; }
+
+    .practice-control {
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      gap:12px;
+      align-items:start;
+      min-height:56px;
+      padding:12px 0;
+      border-block:1px solid var(--color-border-default);
+      cursor:pointer;
+    }
+    .practice-control.is-disabled { cursor:default; opacity:.64; }
+    .practice-copy { display:grid; gap:2px; }
+    .practice-copy strong { display:flex; align-items:center; gap:8px; color:var(--color-text-primary); font-size:14px; font-weight:560; }
+    .practice-copy small { display:block; color:var(--color-text-secondary); font-size:12px; line-height:1.5; }
+
+    .form-action { display:flex; align-items:center; justify-content:flex-end; }
+    .form-action .button { min-width:184px; }
+
+    .loading-mark { display:inline-flex; align-items:center; gap:3px; height:12px; }
+    .loading-mark i {
+      display:block;
+      width:7px;
+      height:2px;
+      background:currentColor;
+      animation:load 900ms var(--ease) infinite alternate;
+    }
+    .loading-mark i:nth-child(2) { animation-delay:-300ms; }
+    .loading-mark i:nth-child(3) { animation-delay:-600ms; }
+
+    .failure-banner { margin-bottom:24px; }
+    .first-run-note {
+      display:flex;
+      align-items:center;
+      gap:12px;
+      margin-bottom:20px;
+      padding-bottom:16px;
+      border-bottom:1px solid var(--color-border-subtle);
+      color:var(--color-text-secondary);
+      font-size:13px;
+    }
+    .first-run-note::before {
+      content:"";
+      display:block;
+      width:8px;
+      height:8px;
+      border:1px solid var(--color-border-strong);
+    }
+
+    ::view-transition-group(doorway-header) { animation-duration:160ms; }
+    ::view-transition-old(doorway-content) { animation:content-out 120ms ease-in both; }
+    ::view-transition-new(doorway-content) { animation:content-in 200ms var(--ease) 24ms both; }
+    @keyframes content-out { to { opacity:0; transform:translateY(-4px); } }
+    @keyframes content-in { from { opacity:0; transform:translateY(6px); } }
+    @keyframes load { from { opacity:.28; transform:scaleX(.7); } to { opacity:1; transform:scaleX(1); } }
+
+    @media (max-width:620px) {
+      .screen-header { min-height:60px; padding-inline:20px; }
+      .screen-main { align-items:start; padding:40px 20px 48px; }
+      .orientation { margin-bottom:28px; }
+      .orientation h1 { font-size:32px; }
+      .topic-grid,.kind-grid { grid-template-columns:1fr; }
+      .topic-grid .choice:nth-child(odd) { border-right:0; }
+      .topic-grid .choice:nth-child(n+2),.kind-grid .choice + .choice {
+        border-top:1px solid var(--color-border-subtle);
+        border-left:0;
+      }
+      .form-action { align-items:stretch; }
+      .form-action .button { width:100%; }
+    }
+  </style>
+</head>
+<body data-state="default">
+  <section class="view" data-state="default">
+    <article class="doorway-screen">
+      <header class="screen-header"><span class="wordmark">Loop</span><span class="surface-name">Text interview</span></header>
+      <main class="screen-main">
+        <div class="doorway">
+          <div class="orientation"><h1 tabindex="-1">Start an interview.</h1><p>Choose a topic, style, and length. The room opens immediately.</p></div>
+          <form class="interview-form" data-doorway-form>
+            <fieldset>
+              <legend>Topic</legend>
+              <div class="topic-grid">
+                <label class="choice"><input type="radio" name="default-topic" value="System design" data-field="topic" checked><span class="choice-copy"><strong>System design</strong></span></label>
+                <label class="choice"><input type="radio" name="default-topic" value="Frontend internals" data-field="topic"><span class="choice-copy"><strong>Frontend internals</strong></span></label>
+                <label class="choice"><input type="radio" name="default-topic" value="Backend & REST APIs" data-field="topic"><span class="choice-copy"><strong>Backend &amp; REST APIs</strong></span></label>
+                <label class="choice"><input type="radio" name="default-topic" value="Node.js" data-field="topic"><span class="choice-copy"><strong>Node.js</strong></span></label>
+                <label class="choice"><input type="radio" name="default-topic" value="Postgres" data-field="topic"><span class="choice-copy"><strong>Postgres</strong></span></label>
+                <label class="choice"><input type="radio" name="default-topic" value="Behavioural" data-field="topic"><span class="choice-copy"><strong>Behavioural</strong></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Style</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="default-style" value="Startup" data-field="style"><span class="choice-copy"><strong>Startup</strong><small>Ambiguous prompts, practical trade-offs</small></span></label>
+                <label class="choice"><input type="radio" name="default-style" value="Big tech" data-field="style" checked><span class="choice-copy"><strong>Big tech</strong><small>Structured loops, explicit constraints</small></span></label>
+                <label class="choice"><input type="radio" name="default-style" value="Tough" data-field="style"><span class="choice-copy"><strong>Tough</strong><small>Terse interviewer, persistent probes</small></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Length</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="default-length" value="Quick" data-field="length"><span class="choice-copy"><strong>Quick</strong><small>One focused problem, concise scope</small></span></label>
+                <label class="choice"><input type="radio" name="default-length" value="Standard" data-field="length" checked><span class="choice-copy"><strong>Standard</strong><small>Broader exploration of one problem</small></span></label>
+                <label class="choice"><input type="radio" name="default-length" value="Deep" data-field="length"><span class="choice-copy"><strong>Deep</strong><small>Sustained exploration of decisions</small></span></label>
+              </div>
+            </fieldset>
+            <label class="practice-control"><input type="checkbox" data-field="practice" aria-describedby="default-practice-cost"><span class="practice-copy"><strong><span class="marker practice">Practice</span></strong><small id="default-practice-cost">Excluded from the Readiness Verdict</small></span></label>
+            <div class="form-action"><button class="button primary" type="submit">Start interview</button></div>
+          </form>
+        </div>
+      </main>
+    </article>
+  </section>
+
+  <section class="view" data-state="practice" hidden>
+    <article class="doorway-screen">
+      <header class="screen-header"><span class="wordmark">Loop</span><span class="surface-name">Text interview</span></header>
+      <main class="screen-main">
+        <div class="doorway">
+          <div class="orientation"><h1 tabindex="-1">Start an interview.</h1><p>Choose a topic, style, and length. The room opens immediately.</p></div>
+          <form class="interview-form" data-doorway-form>
+            <fieldset>
+              <legend>Topic</legend>
+              <div class="topic-grid">
+                <label class="choice"><input type="radio" name="practice-topic" value="System design" data-field="topic" checked><span class="choice-copy"><strong>System design</strong></span></label>
+                <label class="choice"><input type="radio" name="practice-topic" value="Frontend internals" data-field="topic"><span class="choice-copy"><strong>Frontend internals</strong></span></label>
+                <label class="choice"><input type="radio" name="practice-topic" value="Backend & REST APIs" data-field="topic"><span class="choice-copy"><strong>Backend &amp; REST APIs</strong></span></label>
+                <label class="choice"><input type="radio" name="practice-topic" value="Node.js" data-field="topic"><span class="choice-copy"><strong>Node.js</strong></span></label>
+                <label class="choice"><input type="radio" name="practice-topic" value="Postgres" data-field="topic"><span class="choice-copy"><strong>Postgres</strong></span></label>
+                <label class="choice"><input type="radio" name="practice-topic" value="Behavioural" data-field="topic"><span class="choice-copy"><strong>Behavioural</strong></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Style</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="practice-style" value="Startup" data-field="style"><span class="choice-copy"><strong>Startup</strong><small>Ambiguous prompts, practical trade-offs</small></span></label>
+                <label class="choice"><input type="radio" name="practice-style" value="Big tech" data-field="style" checked><span class="choice-copy"><strong>Big tech</strong><small>Structured loops, explicit constraints</small></span></label>
+                <label class="choice"><input type="radio" name="practice-style" value="Tough" data-field="style"><span class="choice-copy"><strong>Tough</strong><small>Terse interviewer, persistent probes</small></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Length</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="practice-length" value="Quick" data-field="length"><span class="choice-copy"><strong>Quick</strong><small>One focused problem, concise scope</small></span></label>
+                <label class="choice"><input type="radio" name="practice-length" value="Standard" data-field="length" checked><span class="choice-copy"><strong>Standard</strong><small>Broader exploration of one problem</small></span></label>
+                <label class="choice"><input type="radio" name="practice-length" value="Deep" data-field="length"><span class="choice-copy"><strong>Deep</strong><small>Sustained exploration of decisions</small></span></label>
+              </div>
+            </fieldset>
+            <label class="practice-control"><input type="checkbox" data-field="practice" checked aria-describedby="practice-practice-cost"><span class="practice-copy"><strong><span class="marker practice">Practice</span></strong><small id="practice-practice-cost">Excluded from the Readiness Verdict</small></span></label>
+            <div class="form-action"><button class="button primary" type="submit">Start interview</button></div>
+          </form>
+        </div>
+      </main>
+    </article>
+  </section>
+
+  <section class="view" data-state="starting" hidden>
+    <article class="doorway-screen">
+      <header class="screen-header"><span class="wordmark">Loop</span><span class="surface-name">Text interview</span></header>
+      <main class="screen-main">
+        <div class="doorway" aria-busy="true">
+          <div class="orientation"><h1 tabindex="-1" data-autofocus>Starting interview.</h1><p>Your selections are being used to create the session.</p></div>
+          <form class="interview-form" data-doorway-form>
+            <fieldset disabled>
+              <legend>Topic</legend>
+              <div class="topic-grid">
+                <label class="choice"><input type="radio" name="starting-topic" value="System design" data-field="topic" checked><span class="choice-copy"><strong>System design</strong></span></label>
+                <label class="choice"><input type="radio" name="starting-topic" value="Frontend internals" data-field="topic"><span class="choice-copy"><strong>Frontend internals</strong></span></label>
+                <label class="choice"><input type="radio" name="starting-topic" value="Backend & REST APIs" data-field="topic"><span class="choice-copy"><strong>Backend &amp; REST APIs</strong></span></label>
+                <label class="choice"><input type="radio" name="starting-topic" value="Node.js" data-field="topic"><span class="choice-copy"><strong>Node.js</strong></span></label>
+                <label class="choice"><input type="radio" name="starting-topic" value="Postgres" data-field="topic"><span class="choice-copy"><strong>Postgres</strong></span></label>
+                <label class="choice"><input type="radio" name="starting-topic" value="Behavioural" data-field="topic"><span class="choice-copy"><strong>Behavioural</strong></span></label>
+              </div>
+            </fieldset>
+            <fieldset disabled>
+              <legend>Style</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="starting-style" value="Startup" data-field="style"><span class="choice-copy"><strong>Startup</strong><small>Ambiguous prompts, practical trade-offs</small></span></label>
+                <label class="choice"><input type="radio" name="starting-style" value="Big tech" data-field="style" checked><span class="choice-copy"><strong>Big tech</strong><small>Structured loops, explicit constraints</small></span></label>
+                <label class="choice"><input type="radio" name="starting-style" value="Tough" data-field="style"><span class="choice-copy"><strong>Tough</strong><small>Terse interviewer, persistent probes</small></span></label>
+              </div>
+            </fieldset>
+            <fieldset disabled>
+              <legend>Length</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="starting-length" value="Quick" data-field="length"><span class="choice-copy"><strong>Quick</strong><small>One focused problem, concise scope</small></span></label>
+                <label class="choice"><input type="radio" name="starting-length" value="Standard" data-field="length" checked><span class="choice-copy"><strong>Standard</strong><small>Broader exploration of one problem</small></span></label>
+                <label class="choice"><input type="radio" name="starting-length" value="Deep" data-field="length"><span class="choice-copy"><strong>Deep</strong><small>Sustained exploration of decisions</small></span></label>
+              </div>
+            </fieldset>
+            <label class="practice-control is-disabled"><input type="checkbox" data-field="practice" disabled aria-describedby="starting-practice-cost"><span class="practice-copy"><strong><span class="marker practice">Practice</span></strong><small id="starting-practice-cost">Excluded from the Readiness Verdict</small></span></label>
+            <div class="form-action"><button class="button primary" type="button" disabled><span class="loading-mark" aria-hidden="true"><i></i><i></i><i></i></span>Starting interview</button></div>
+          </form>
+        </div>
+      </main>
+    </article>
+  </section>
+
+  <section class="view" data-state="failed" hidden>
+    <article class="doorway-screen">
+      <header class="screen-header"><span class="wordmark">Loop</span><span class="surface-name">Text interview</span></header>
+      <main class="screen-main">
+        <div class="doorway">
+          <div class="failure-banner banner" role="alert" data-autofocus tabindex="-1"><span class="banner-mark" aria-hidden="true">!</span><div><strong>The interview could not be created.</strong><span>Your selections are unchanged. Retry when you are ready.</span></div></div>
+          <form class="interview-form" data-doorway-form>
+            <fieldset>
+              <legend>Topic</legend>
+              <div class="topic-grid">
+                <label class="choice"><input type="radio" name="failed-topic" value="System design" data-field="topic" checked><span class="choice-copy"><strong>System design</strong></span></label>
+                <label class="choice"><input type="radio" name="failed-topic" value="Frontend internals" data-field="topic"><span class="choice-copy"><strong>Frontend internals</strong></span></label>
+                <label class="choice"><input type="radio" name="failed-topic" value="Backend & REST APIs" data-field="topic"><span class="choice-copy"><strong>Backend &amp; REST APIs</strong></span></label>
+                <label class="choice"><input type="radio" name="failed-topic" value="Node.js" data-field="topic"><span class="choice-copy"><strong>Node.js</strong></span></label>
+                <label class="choice"><input type="radio" name="failed-topic" value="Postgres" data-field="topic"><span class="choice-copy"><strong>Postgres</strong></span></label>
+                <label class="choice"><input type="radio" name="failed-topic" value="Behavioural" data-field="topic"><span class="choice-copy"><strong>Behavioural</strong></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Style</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="failed-style" value="Startup" data-field="style"><span class="choice-copy"><strong>Startup</strong><small>Ambiguous prompts, practical trade-offs</small></span></label>
+                <label class="choice"><input type="radio" name="failed-style" value="Big tech" data-field="style" checked><span class="choice-copy"><strong>Big tech</strong><small>Structured loops, explicit constraints</small></span></label>
+                <label class="choice"><input type="radio" name="failed-style" value="Tough" data-field="style"><span class="choice-copy"><strong>Tough</strong><small>Terse interviewer, persistent probes</small></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Length</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="failed-length" value="Quick" data-field="length"><span class="choice-copy"><strong>Quick</strong><small>One focused problem, concise scope</small></span></label>
+                <label class="choice"><input type="radio" name="failed-length" value="Standard" data-field="length" checked><span class="choice-copy"><strong>Standard</strong><small>Broader exploration of one problem</small></span></label>
+                <label class="choice"><input type="radio" name="failed-length" value="Deep" data-field="length"><span class="choice-copy"><strong>Deep</strong><small>Sustained exploration of decisions</small></span></label>
+              </div>
+            </fieldset>
+            <label class="practice-control"><input type="checkbox" data-field="practice" aria-describedby="failed-practice-cost"><span class="practice-copy"><strong><span class="marker practice">Practice</span></strong><small id="failed-practice-cost">Excluded from the Readiness Verdict</small></span></label>
+            <div class="form-action"><button class="button primary" type="submit">Retry</button></div>
+          </form>
+        </div>
+      </main>
+    </article>
+  </section>
+
+  <section class="view" data-state="first-run" hidden>
+    <article class="doorway-screen">
+      <header class="screen-header"><span class="wordmark">Loop</span><span class="surface-name">Text interview</span></header>
+      <main class="screen-main">
+        <div class="doorway">
+          <div class="first-run-note">No interviews yet.</div>
+          <div class="orientation"><h1 tabindex="-1" data-autofocus>Start an interview.</h1><p>Choose a topic, style, and length. The room opens immediately.</p></div>
+          <form class="interview-form" data-doorway-form>
+            <fieldset>
+              <legend>Topic</legend>
+              <div class="topic-grid">
+                <label class="choice"><input type="radio" name="first-topic" value="System design" data-field="topic" checked><span class="choice-copy"><strong>System design</strong></span></label>
+                <label class="choice"><input type="radio" name="first-topic" value="Frontend internals" data-field="topic"><span class="choice-copy"><strong>Frontend internals</strong></span></label>
+                <label class="choice"><input type="radio" name="first-topic" value="Backend & REST APIs" data-field="topic"><span class="choice-copy"><strong>Backend &amp; REST APIs</strong></span></label>
+                <label class="choice"><input type="radio" name="first-topic" value="Node.js" data-field="topic"><span class="choice-copy"><strong>Node.js</strong></span></label>
+                <label class="choice"><input type="radio" name="first-topic" value="Postgres" data-field="topic"><span class="choice-copy"><strong>Postgres</strong></span></label>
+                <label class="choice"><input type="radio" name="first-topic" value="Behavioural" data-field="topic"><span class="choice-copy"><strong>Behavioural</strong></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Style</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="first-style" value="Startup" data-field="style"><span class="choice-copy"><strong>Startup</strong><small>Ambiguous prompts, practical trade-offs</small></span></label>
+                <label class="choice"><input type="radio" name="first-style" value="Big tech" data-field="style" checked><span class="choice-copy"><strong>Big tech</strong><small>Structured loops, explicit constraints</small></span></label>
+                <label class="choice"><input type="radio" name="first-style" value="Tough" data-field="style"><span class="choice-copy"><strong>Tough</strong><small>Terse interviewer, persistent probes</small></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Length</legend>
+              <div class="kind-grid">
+                <label class="choice"><input type="radio" name="first-length" value="Quick" data-field="length"><span class="choice-copy"><strong>Quick</strong><small>One focused problem, concise scope</small></span></label>
+                <label class="choice"><input type="radio" name="first-length" value="Standard" data-field="length" checked><span class="choice-copy"><strong>Standard</strong><small>Broader exploration of one problem</small></span></label>
+                <label class="choice"><input type="radio" name="first-length" value="Deep" data-field="length"><span class="choice-copy"><strong>Deep</strong><small>Sustained exploration of decisions</small></span></label>
+              </div>
+            </fieldset>
+            <label class="practice-control"><input type="checkbox" data-field="practice" aria-describedby="first-practice-cost"><span class="practice-copy"><strong><span class="marker practice">Practice</span></strong><small id="first-practice-cost">Excluded from the Readiness Verdict</small></span></label>
+            <div class="form-action"><button class="button primary" type="submit">Start interview</button></div>
+          </form>
+        </div>
+      </main>
+    </article>
+  </section>
+
+  <script>
+    (() => {
+      const states = new Map([...document.querySelectorAll('.view[data-state]')].map(view => [view.dataset.state, view]));
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const selections = { topic:'System design', style:'Big tech', length:'Standard', practice:false };
+      let current = 'default';
+      let roomTimer = 0;
+
+      const theme = new URLSearchParams(location.search).get('theme');
+      document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+
+      function remember(form) {
+        if (!form) return;
+        ['topic','style','length'].forEach(field => {
+          const checked = form.querySelector('[data-field="' + field + '"]:checked');
+          if (checked) selections[field] = checked.value;
+        });
+        const practice = form.querySelector('[data-field="practice"]');
+        if (practice) selections.practice = practice.checked;
+      }
+
+      function sync(view) {
+        view.querySelectorAll('[data-field]').forEach(control => {
+          const field = control.dataset.field;
+          if (control.type === 'checkbox') control.checked = selections.practice;
+          if (control.type === 'radio') control.checked = control.value === selections[field];
+        });
+      }
+
+      function commit(state) {
+        states.forEach((view,key) => { view.hidden = key !== state; });
+        const active = states.get(state);
+        sync(active);
+        document.body.dataset.state = state;
+        current = state;
+        const target = active.querySelector('[data-autofocus],h1');
+        if (target && state !== 'default') requestAnimationFrame(() => target.focus({preventScroll:true}));
+      }
+
+      function record(state,replace) {
+        const url = new URL(location.href);
+        url.hash = state === 'default' ? '' : state;
+        try {
+          if (replace) history.replaceState({state},'',url);
+          else history.pushState({state},'',url);
+        } catch (_) {
+          location.hash = state === 'default' ? '' : state;
+        }
+      }
+
+      function show(requested,{historyEntry=true,replace=false}={}) {
+        const state = states.has(requested) ? requested : 'default';
+        clearTimeout(roomTimer);
+        const update = () => commit(state);
+        if (!reduceMotion.matches && document.startViewTransition && current !== state) {
+          document.startViewTransition(update);
+        } else {
+          update();
+        }
+        if (historyEntry) record(state,replace);
+      }
+
+      function submit(form) {
+        remember(form);
+        show('starting');
+        roomTimer = window.setTimeout(() => {
+          const target = new URL('designs/interview-room.html',location.href);
+          target.hash = 'practice' && selections.practice ? 'practice' : 'idle';
+          location.assign(target);
+        },900);
+      }
+
+      document.addEventListener('change',event => {
+        const control = event.target.closest('[data-field]');
+        if (!control) return;
+        const form = control.closest('[data-doorway-form]');
+        remember(form);
+        if (control.dataset.field === 'practice') show(control.checked ? 'practice' : 'default');
+      });
+
+      document.addEventListener('submit',event => {
+        const form = event.target.closest('[data-doorway-form]');
+        if (!form) return;
+        event.preventDefault();
+        submit(form);
+      });
+
+      document.addEventListener('keydown',event => {
+        if (event.key !== 'Enter' || event.defaultPrevented || current === 'starting') return;
+        const active = states.get(current);
+        const form = active && active.querySelector('[data-doorway-form]');
+        if (form && event.target.tagName !== 'BUTTON') {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      });
+
+      addEventListener('popstate',() => show(location.hash.slice(1) || 'default',{historyEntry:false}));
+      show(location.hash.slice(1) || 'default',{historyEntry:false,replace:true});
+    })();
+  </script>
+</body>
+</html>
