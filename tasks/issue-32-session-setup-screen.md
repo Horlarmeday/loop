@@ -485,18 +485,59 @@ red with `expected … not to match /\bdifficulty\b/i`; the file was then restor
 and re-verified at 0 occurrences and 13/13 green. A screen-content assertion that
 has never failed is not evidence.
 
-### Not yet verified — the honest gap
+### §6 — Browser pass (run, on :3002)
 
-**The browser pass (§6) has not run.** Node is v23.11.1 here; CLAUDE.md pins
-22.22.2 because Prisma 7 rejects 23.x, so a real session cannot be created in this
-environment. Outstanding, and none of it is visible to jsdom:
+Driven through Chrome DevTools against the running dev server, real Postgres and
+real Gemini. Captures in `.screenshots/` (gitignored).
 
-- The dark pin being live rather than inert on a **light-mode machine** — this
-  exact attribute was inert in the room's first attempt (#6, X4)
-- Desktop and ~400px, both viewports
-- A real session created against real Postgres and Gemini, landing in the room
-- A forced failure reaching the banner with selections intact, then a real retry
-- Zero console errors, contrast measured on borderline surfaces
+**X4 does not recur — the dark pin is live.** With `prefers-color-scheme: light`
+actively emulated, the pinned container computes `background: rgb(12,13,15)` and
+`color: rgb(241,243,245)`, and `--graphite-bg-base` resolves to `#0c0d0f`. The
+attribute is doing work rather than matching nothing. This was the single most
+likely defect and the reason the pass was non-negotiable.
+
+**Layout.** Desktop 1440: topic in 2 columns (380px each), style and length in 3
+(253px each), content capped at 760px. Emulated 400px: all three groups collapse
+to one column, no horizontal overflow (`scrollWidth === innerWidth === 400`),
+20px side gutters, full-width 360px action, and **zero touch targets under 44px**.
+
+**Contrast, measured rather than assumed** (WCAG AA needs 4.5:1 for normal text):
+
+| pair | ratio |
+| --- | --- |
+| gloss on selected (accent-subtle) | **5.03** |
+| gloss unselected | 6.22 |
+| selected label | 7.03 |
+| primary button | 7.34 |
+| orientation / legend / practice cost | 10.2 |
+| unselected label | 17.48 |
+
+The gloss-on-selected pair is the thinnest margin on the screen and it is 11px
+text. It passes, but it is the first thing to revisit if the palette moves.
+
+**`starting` is real, and `room-pulse` actually runs.** Captured mid-flight: button
+"Starting interview" and disabled, `aria-busy="true"`, the live region announcing
+"Creating your interview.", all three fieldsets disabled, and three bars with
+`animationName: "room-pulse"`, `animationPlayState: "running"`. No test could see
+this — it was the open question flagged before the pass.
+
+**Failure path, forced with a 503.** Banner rendered with the doorway's own copy;
+focus moved to the alert wrapper; all four non-default selections survived
+(`nodejs` / `tough` / `deep` / practice checked); action relabelled to "Retry" and
+stayed enabled; the server's "Model provider is temporarily unavailable" string
+never reached the DOM; no session row was written.
+
+**The real path, end to end.** The first live submit hit a genuine transient 503
+from Gemini — unplanned, and better evidence than the forced one: the doorway
+showed the banner, kept the selections, and wrote a `FAILED` row (never
+`COMPLETED`, per the convention). Clicking **Retry** then created
+`cmu0bvrvu0003mc40iui44l2u` and **landed in the room**, whose composer rendered and
+whose stored config is exactly `system-design / big tech / standard`, `difficulty: 3`,
+`practice: false`, `probeBudget: 2`, `turnCap: 16` — difficulty system-owned, never
+sent by the form.
+
+**Console: zero errors** on load, at 400px, and on the success path. The only entry
+across the whole pass was the expected 503 resource error during the failure.
 
 ### §7 — HITL judgement
 
