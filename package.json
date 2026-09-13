@@ -14,6 +14,8 @@
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:seed": "jiti prisma/seed.ts",
+    "db:seed:questions": "jiti scripts/seed-questions.ts",
+    "approve": "jiti scripts/approve.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {

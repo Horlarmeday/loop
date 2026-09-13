@@ -34,6 +34,7 @@ model User {
   reports   Report[]
   reportJobs ReportJob[]
   proficiencies UserConceptProficiency[]
+  questionExposures UserQuestionExposure[]
 }
 
 model Session {
@@ -100,6 +101,7 @@ model Concept {
   updatedAt  DateTime  @updatedAt
   messages   Message[]
   proficiencies UserConceptProficiency[]
+  questions     Question[]
 
   @@index([topicId])
 }
@@ -169,6 +171,43 @@ model UserConceptProficiency {
   @@unique([userId, conceptId])
   @@index([userId, assessed])
   @@index([conceptId])
+}
+
+enum QuestionKind {
+  QUIZ
+  INTERVIEW
+}
+
+model Question {
+  id          String                 @id @default(cuid())
+  conceptId   String
+  concept     Concept                @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  kind        QuestionKind
+  prompt      String
+  modelAnswer String
+  difficulty  Int                    @default(3)
+  source      String                 @default("generated")
+  approved    Boolean                @default(false)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  exposures   UserQuestionExposure[]
+
+  @@index([conceptId])
+  @@index([conceptId, kind, approved])
+}
+
+model UserQuestionExposure {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, questionId])
+  @@index([userId, lastSeenAt])
+  @@index([questionId])
 }
 
 

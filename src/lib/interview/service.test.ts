@@ -21,6 +21,16 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 
+const getAvailableQuestionForTopicMock = vi.fn();
+const recordQuestionExposureMock = vi.fn();
+
+vi.mock('@/lib/questions', () => ({
+  getAvailableQuestionForTopic: (...args: unknown[]) =>
+    getAvailableQuestionForTopicMock(...args),
+  recordQuestionExposure: (...args: unknown[]) =>
+    recordQuestionExposureMock(...args),
+}));
+
 vi.mock('@/lib/model', () => ({
   getModel: (role: string) => {
     if (role !== 'interviewer') {
@@ -44,9 +54,39 @@ const {
 const { SessionConfigError } = await import('@/lib/session/config');
 const { ModelResponseError, ModelUnavailableError } =
   await import('@/lib/model/types');
+const { parseInterviewState } = await import('./machine');
+const { SEED_QUESTIONS } = await import('./questions');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getAvailableQuestionForTopicMock.mockImplementation(
+    async (topicId: string, opts?: { excludeQuestionIds?: string[] }) => {
+      const candidates = SEED_QUESTIONS.filter(
+        (q) =>
+          q.topicId === topicId &&
+          (!opts?.excludeQuestionIds ||
+            !opts.excludeQuestionIds.includes(q.id)),
+      );
+      if (candidates.length === 0) {
+        return null;
+      }
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      return {
+        id: chosen.id,
+        conceptId: chosen.conceptId,
+        kind: 'INTERVIEW',
+        prompt: chosen.prompt,
+        modelAnswer:
+          chosen.modelAnswer ?? 'Key criteria and solution tradeoffs',
+        difficulty: 3,
+        source: 'authored',
+        approved: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    },
+  );
+  recordQuestionExposureMock.mockResolvedValue(undefined);
 
   sessionCreateMock.mockImplementation(async ({ data }) => ({
     id: 'session-123',
@@ -153,10 +193,10 @@ describe('createInterviewSession', () => {
       },
     });
 
-    // 5. Message write and token accumulation share one transaction, so spend
-    //    is never persisted apart from the message that incurred it.
+    // 5. Message write, token accumulation, and exposure share one transaction, so spend
+    //    and exposure are never persisted apart from the message that incurred it.
     expect(transactionMock).toHaveBeenCalledTimes(1);
-    expect(transactionMock.mock.calls[0][0]).toHaveLength(2);
+    expect(transactionMock.mock.calls[0][0]).toHaveLength(3);
 
     expect(result.question.topicId).toBe('system-design');
     expect(result.message.content).toContain('cache invalidation');
@@ -853,6 +893,160 @@ describe('advanceInterviewSession', () => {
       ).rejects.toThrow(/not found/);
 
       expect(sessionUpdateMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Question Service Integration & Exposure Tracking', () => {
+    it('resolves initial question from database and records exposure immediately at session creation', async () => {
+      const dbQuestion = {
+        id: 'q-db-123',
+        conceptId: 'cache-invalidation',
+        kind: 'INTERVIEW',
+        prompt: 'Custom database prompt',
+        modelAnswer: 'Custom model answer',
+        difficulty: 3,
+        source: 'generated',
+        approved: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      getAvailableQuestionForTopicMock.mockResolvedValueOnce(dbQuestion);
+      generateMock.mockResolvedValueOnce({
+        text: 'Opening interviewer question',
+        usage: { tokensIn: 100, tokensOut: 20 },
+      });
+
+      const result = await createInterviewSession({
+        userId: 'user-456',
+        input: {
+          topic: 'system-design',
+          style: 'startup',
+          length: 'standard',
+        },
+      });
+
+      expect(getAvailableQuestionForTopicMock).toHaveBeenCalledWith(
+        'system-design',
+        expect.objectContaining({
+          userId: 'user-456',
+          kind: 'INTERVIEW',
+        }),
+      );
+
+      expect(recordQuestionExposureMock).toHaveBeenCalledWith({
+        userId: 'user-456',
+        questionId: 'q-db-123',
+      });
+
+      const parsedState = parseInterviewState(result.session.state);
+      expect(parsedState).not.toBeNull();
+      expect(parsedState?.currentQuestion.id).toBe('q-db-123');
+      expect(parsedState?.currentQuestion.prompt).toBe(
+        'Custom database prompt',
+      );
+      expect(result.question.id).toBe('q-db-123');
+    });
+
+    it('resolves next question from database and records exposure immediately when probe budget is exhausted', async () => {
+      const dbNextQuestion = {
+        id: 'q-next-789',
+        conceptId: 'scaling-reads',
+        kind: 'INTERVIEW',
+        prompt: 'Next database question',
+        modelAnswer: 'Next model answer',
+        difficulty: 3,
+        source: 'generated',
+        approved: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const sessionProbeExhausted = {
+        ...activeSessionWithState,
+        state: {
+          ...activeSessionWithState.state,
+          phase: 'PROBING' as const,
+          probesCount: 1, // Budget is 1, so 1 probe was already asked
+          turnCount: 3,
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce(sessionProbeExhausted);
+      getAvailableQuestionForTopicMock.mockResolvedValueOnce(dbNextQuestion);
+      generateMock.mockResolvedValueOnce({
+        text: 'Interviewer asks next question',
+        usage: { tokensIn: 120, tokensOut: 25 },
+      });
+
+      const result = await advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: 'Candidate answer with probe budget exhausted',
+      });
+
+      expect(getAvailableQuestionForTopicMock).toHaveBeenCalledWith(
+        'system-design',
+        expect.objectContaining({
+          userId: 'user-456',
+          kind: 'INTERVIEW',
+          excludeQuestionIds: ['seed-sys-cache-inv'],
+        }),
+      );
+
+      expect(recordQuestionExposureMock).toHaveBeenCalledWith({
+        userId: 'user-456',
+        questionId: 'q-next-789',
+      });
+
+      expect(result.state.currentQuestion.id).toBe('q-next-789');
+      expect(result.state.askedQuestionIds).toContain('q-next-789');
+    });
+
+    it('does NOT record exposure when model generation fails during advanceInterviewSession', async () => {
+      const dbNextQuestion = {
+        id: 'q-next-retryable',
+        conceptId: 'scaling-reads',
+        kind: 'INTERVIEW',
+        prompt: 'Next database question',
+        modelAnswer: 'Next model answer',
+        difficulty: 3,
+        source: 'generated',
+        approved: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const sessionProbeExhausted = {
+        ...activeSessionWithState,
+        state: {
+          ...activeSessionWithState.state,
+          phase: 'PROBING' as const,
+          probesCount: 1,
+          turnCount: 3,
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce(sessionProbeExhausted);
+      getAvailableQuestionForTopicMock.mockResolvedValueOnce(dbNextQuestion);
+      generateMock.mockRejectedValueOnce(
+        new ModelUnavailableError('quota exhausted', {
+          provider: 'gemini',
+          model: 'gemini-3.8-flash',
+          status: 429,
+          quotaExhausted: true,
+        }),
+      );
+
+      await expect(
+        advanceInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+          content: 'Candidate answer',
+        }),
+      ).rejects.toThrow('quota exhausted');
+
+      expect(recordQuestionExposureMock).not.toHaveBeenCalled();
     });
   });
 });

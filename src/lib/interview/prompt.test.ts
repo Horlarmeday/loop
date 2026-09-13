@@ -102,4 +102,23 @@ describe('assembleInterviewerPrompt', () => {
     });
     expect(tough.system).toContain('Style: Tough — challenge every claim');
   });
+
+  it('includes modelAnswer as key technical criteria when present', () => {
+    const questionWithModelAnswer = {
+      id: 'q-custom',
+      conceptId: 'cache-invalidation',
+      prompt: 'How would you architect cache invalidation?',
+      modelAnswer:
+        'Use write-through with Redis pub/sub invalidation and short TTLs.',
+    };
+
+    const { system } = assembleInterviewerPrompt({
+      config: sampleConfig,
+      question: questionWithModelAnswer,
+    });
+
+    expect(system).toContain('Model Answer & Key Technical Criteria:');
+    expect(system).toContain(questionWithModelAnswer.modelAnswer);
+    expect(system).not.toContain('Focal Points to Evaluate:');
+  });
 });

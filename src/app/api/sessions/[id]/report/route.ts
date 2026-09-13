@@ -76,6 +76,9 @@ export async function GET(
     );
   } catch (error) {
     console.error('Failed to get session report', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 },
+    );
   }
 }

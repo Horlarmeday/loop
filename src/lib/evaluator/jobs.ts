@@ -178,7 +178,9 @@ export async function processReportJob(
  *
  * ! ADR-0008: Cron sweep serves as safety net for the hand-rolled job path.
  */
-export async function sweepReportJobs(opts?: SweepOptions): Promise<SweepResult> {
+export async function sweepReportJobs(
+  opts?: SweepOptions,
+): Promise<SweepResult> {
   const lockTimeoutMs = opts?.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
   const batchSize = opts?.batchSize ?? DEFAULT_SWEEP_BATCH_SIZE;
   const cutoff = new Date(Date.now() - lockTimeoutMs);
@@ -192,7 +194,8 @@ export async function sweepReportJobs(opts?: SweepOptions): Promise<SweepResult>
     },
     data: {
       status: 'FAILED',
-      lastError: 'Job exceeded maximum processing attempts during lock recovery',
+      lastError:
+        'Job exceeded maximum processing attempts during lock recovery',
       lockedAt: null,
     },
   });

@@ -23,10 +23,12 @@ export const completionReasonSchema = z.enum([
 
 export const seedQuestionSchema = z.object({
   id: z.string(),
-  topicId: z.string(),
+  topicId: z.string().optional(),
   conceptId: z.string(),
   prompt: z.string(),
-  focalPoints: z.array(z.string()),
+  focalPoints: z.array(z.string()).default([]),
+  modelAnswer: z.string().optional(),
+  approved: z.boolean().optional(),
 });
 
 export const interviewStateSchema = z.object({

@@ -8,6 +8,7 @@ import type { ChatMessage, LanguageModel } from '@/lib/model/types';
 // ! evaluator's import graph for the sake of one pure parser.
 import { parseInterviewState } from '@/lib/interview/machine';
 import { buildProficiencyUpserts } from '@/lib/proficiency';
+import { isSessionApproved } from '@/lib/questions';
 import { parseSessionConfig, SessionError } from '@/lib/session';
 import { assembleEvaluatorPrompt, assembleRetryMessage } from './prompt';
 import {
@@ -213,13 +214,20 @@ export async function evaluateSession(
   // ! walk-away as full evidence and fed it into the Readiness Verdict, while a
   // ! session that merely died mid-turn was correctly partial. completionReason
   // ! is persisted on every terminal write, so it is the honest signal.
+  const parsedState = parseInterviewState(session.state);
   const isPartial =
     session.status !== 'COMPLETED' ||
-    parseInterviewState(session.state)?.completionReason === 'MANUAL_END';
+    parsedState?.completionReason === 'MANUAL_END';
+
+  // ! ADR-0001 & ADR-0002: If any asked question was unapproved, score delta runs at half weight.
+  const isApproved = parsedState?.askedQuestionIds
+    ? await isSessionApproved(parsedState.askedQuestionIds, prisma)
+    : true;
 
   const proficiencyUpsertPromises = await buildProficiencyUpserts(prisma, {
     userId: session.userId,
     report: sanitizedResult.report,
+    isApproved,
   });
 
   try {

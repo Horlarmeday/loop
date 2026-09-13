@@ -23,11 +23,14 @@ import {
 } from './machine';
 import { assembleInterviewerPrompt } from './prompt';
 import {
-  getNextSeedQuestion,
-  getSeedQuestion,
   SEED_QUESTIONS,
+  toInterviewQuestion,
   type SeedQuestion,
 } from './questions';
+import {
+  getAvailableQuestionForTopic,
+  recordQuestionExposure,
+} from '@/lib/questions';
 
 const MODEL_TIMEOUT_MS = 30_000;
 
@@ -102,7 +105,18 @@ export async function createInterviewSession(opts: {
   signal?: AbortSignal;
 }): Promise<CreateInterviewSessionResult> {
   const config = createSessionConfig(opts.input);
-  const question = getSeedQuestion(config.topic);
+  const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
+  const signal = opts.signal
+    ? AbortSignal.any([opts.signal, timeout])
+    : timeout;
+
+  const dbQuestion = await getAvailableQuestionForTopic(config.topic, {
+    userId: opts.userId,
+    kind: 'INTERVIEW',
+    signal,
+  });
+  const question = toInterviewQuestion(dbQuestion, config.topic);
+
   const initialState = initInterviewState({
     config,
     initialQuestion: question,
@@ -129,13 +143,6 @@ export async function createInterviewSession(opts: {
     transcript: [],
   });
 
-  // ! Hold the timeout signal: AbortSignal.any does not keep it reachable, and
-  // ! a collected timeout never fires.
-  const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
-  const signal = opts.signal
-    ? AbortSignal.any([opts.signal, timeout])
-    : timeout;
-
   try {
     const { text, usage } = await model.generate({
       system,
@@ -148,8 +155,8 @@ export async function createInterviewSession(opts: {
     const tokensOut = usage?.tokensOut ?? 0;
     const cost = calculateCostUsd(model, usage);
 
-    // ! One transaction: the turn is billed the moment the model answers, so
-    // ! persisting the message without accumulating its spend would lose it.
+    // ! One transaction: the turn is billed the moment the model answers, and
+    // ! exposure is recorded atomically at the point of serving ([[adr-0001]]).
     const [message, updatedSession] = await prisma.$transaction([
       prisma.message.create({
         data: {
@@ -171,6 +178,10 @@ export async function createInterviewSession(opts: {
           tokensOut: { increment: tokensOut },
           costUsd: { increment: cost },
         },
+      }),
+      recordQuestionExposure({
+        userId: opts.userId,
+        questionId: question.id,
       }),
     ]);
 
@@ -208,6 +219,47 @@ export async function createInterviewSession(opts: {
 
     throw error;
   }
+}
+
+async function resolveRehydrationQuestionPool(
+  topicId: string,
+  messages: Array<{ conceptId?: string | null }>,
+): Promise<SeedQuestion[]> {
+  const conceptIds = messages
+    .map((m) => m.conceptId)
+    .filter((id): id is string => Boolean(id));
+
+  let dbQuestions: Array<{
+    id: string;
+    conceptId: string;
+    prompt: string;
+    modelAnswer: string;
+    approved: boolean;
+  }> = [];
+
+  if (conceptIds.length > 0) {
+    try {
+      dbQuestions = await prisma.question.findMany({
+        where: { conceptId: { in: conceptIds } },
+      });
+    } catch {
+      // Fallback to static seed questions if DB lookup fails
+    }
+  }
+
+  const dynamicSeedQuestions = dbQuestions.map((q) =>
+    toInterviewQuestion(q, topicId),
+  );
+
+  const poolMap = new Map<string, SeedQuestion>();
+  for (const q of SEED_QUESTIONS) {
+    poolMap.set(q.id, q);
+  }
+  for (const q of dynamicSeedQuestions) {
+    poolMap.set(q.id, q);
+  }
+
+  return Array.from(poolMap.values());
 }
 
 /**
@@ -261,10 +313,14 @@ export async function advanceInterviewSession(opts: {
   if (parsedState) {
     state = parsedState;
   } else {
+    const questionPool = await resolveRehydrationQuestionPool(
+      config.topic,
+      session.messages,
+    );
     state = rehydrateInterviewState({
       config,
       messages: session.messages,
-      seedQuestions: SEED_QUESTIONS,
+      seedQuestions: questionPool,
       sessionStatus: session.status,
     });
   }
@@ -327,9 +383,23 @@ export async function advanceInterviewSession(opts: {
   let targetQuestion = state.currentQuestion;
   const isProbeTurn = shouldProbe(state);
 
+  const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
+  const signal = opts.signal
+    ? AbortSignal.any([opts.signal, timeout])
+    : timeout;
+
   if (!isProbeTurn) {
     // Probe budget exhausted: try to pick next unasked question for this topic
-    const nextQ = getNextSeedQuestion(config.topic, state.askedQuestionIds);
+    let nextQ: SeedQuestion | null = null;
+    const dbNextQ = await getAvailableQuestionForTopic(config.topic, {
+      userId: opts.userId,
+      kind: 'INTERVIEW',
+      excludeQuestionIds: state.askedQuestionIds,
+      signal,
+    });
+    if (dbNextQ) {
+      nextQ = toInterviewQuestion(dbNextQ, config.topic);
+    }
     if (!nextQ) {
       // Questions exhausted -> finish gracefully
       state = next(state, { type: 'FINISH', reason: 'QUESTIONS_EXHAUSTED' });
@@ -389,11 +459,6 @@ export async function advanceInterviewSession(opts: {
     question: targetQuestion,
     transcript,
   });
-
-  const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
-  const signal = opts.signal
-    ? AbortSignal.any([opts.signal, timeout])
-    : timeout;
 
   try {
     const { text, usage } = await model.generate({
@@ -459,6 +524,14 @@ export async function advanceInterviewSession(opts: {
               : {}),
           },
         }),
+        ...(isProbeTurn
+          ? []
+          : [
+              recordQuestionExposure({
+                userId: opts.userId,
+                questionId: targetQuestion.id,
+              }),
+            ]),
       ],
     );
 
@@ -583,7 +656,10 @@ export async function endInterviewSession(opts: {
     rehydrateInterviewState({
       config,
       messages: session.messages,
-      seedQuestions: SEED_QUESTIONS,
+      seedQuestions: await resolveRehydrationQuestionPool(
+        config.topic,
+        session.messages,
+      ),
       sessionStatus: session.status,
     });
 
