@@ -19,7 +19,8 @@ vi.mock('@/lib/interview', () => ({
 const { POST: createSessionPost } = await import('./route');
 const { GET: getSession } = await import('./[id]/route');
 const { POST: postMessage } = await import('./[id]/messages/route');
-const { ModelResponseError } = await import('@/lib/model/types');
+const { ModelResponseError, ModelUnavailableError } =
+  await import('@/lib/model/types');
 const { SessionConfigError } = await import('@/lib/session/config');
 const { SessionError } = await import('@/lib/session/errors');
 
@@ -161,6 +162,61 @@ describe('POST /api/sessions', () => {
     expect(body.error).toContain('SAFETY');
     expect(body.provider).toBe('gemini');
     expect(body.blockReason).toBe('SAFETY');
+  });
+
+  it('returns 429 with Retry-After when the provider quota is exhausted', async () => {
+    createInterviewSessionMock.mockRejectedValueOnce(
+      new ModelUnavailableError('gemini/gemini-3.8-flash quota exhausted', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        status: 429,
+        quotaExhausted: true,
+        retryAfterSeconds: 42,
+      }),
+    );
+
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('42');
+    const body = await res.json();
+    expect(body.retryAfterSeconds).toBe(42);
+  });
+
+  it('returns 503 when the provider is overloaded rather than out of quota', async () => {
+    createInterviewSessionMock.mockRejectedValueOnce(
+      new ModelUnavailableError(
+        'gemini/gemini-3.8-flash is unavailable (HTTP 503)',
+        {
+          provider: 'gemini',
+          model: 'gemini-3.8-flash',
+          status: 503,
+        },
+      ),
+    );
+
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBeNull();
   });
 
   it('masks unhandled errors with generic 500', async () => {

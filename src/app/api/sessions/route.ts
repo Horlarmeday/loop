@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { createInterviewSession } from '@/lib/interview';
-import { ModelResponseError } from '@/lib/model/types';
+import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
 import { SessionError, sessionConfigInputSchema } from '@/lib/session';
 
 export const runtime = 'nodejs';
@@ -58,6 +58,27 @@ export async function POST(request: Request) {
 
     if (error instanceof SessionError && error.code === 'UNKNOWN_TOPIC') {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    // ! A quota or overload failure is transient and retryable; masking it as a
+    // ! 500 leaves the client no way to tell it apart from a real server fault.
+    if (error instanceof ModelUnavailableError) {
+      return NextResponse.json(
+        {
+          error: error.quotaExhausted
+            ? 'Model quota exhausted, retry later'
+            : 'Model provider is temporarily unavailable',
+          provider: error.provider,
+          model: error.model,
+          retryAfterSeconds: error.retryAfterSeconds,
+        },
+        {
+          status: error.quotaExhausted ? 429 : 503,
+          headers: error.retryAfterSeconds
+            ? { 'Retry-After': String(error.retryAfterSeconds) }
+            : undefined,
+        },
+      );
     }
 
     if (error instanceof ModelResponseError) {

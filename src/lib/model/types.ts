@@ -42,6 +42,39 @@ export type RoutingTable = Record<ModelRole, ModelRoute>;
 
 export type ModelFactory = (model: string) => LanguageModel;
 
+/**
+ * The provider never produced a response: quota exhausted, upstream overloaded,
+ * transport failure. Distinct from ModelResponseError, which means the model
+ * answered but the answer was unusable — that one is final, this one is worth
+ * retrying after `retryAfterSeconds`.
+ */
+export class ModelUnavailableError extends Error {
+  readonly provider: string;
+  readonly model: string;
+  readonly status?: number;
+  readonly quotaExhausted: boolean;
+  readonly retryAfterSeconds?: number;
+
+  constructor(
+    message: string,
+    details: {
+      provider: string;
+      model: string;
+      status?: number;
+      quotaExhausted?: boolean;
+      retryAfterSeconds?: number;
+    },
+  ) {
+    super(message);
+    this.name = 'ModelUnavailableError';
+    this.provider = details.provider;
+    this.model = details.model;
+    this.status = details.status;
+    this.quotaExhausted = details.quotaExhausted ?? false;
+    this.retryAfterSeconds = details.retryAfterSeconds;
+  }
+}
+
 export class ModelResponseError extends Error {
   readonly provider: string;
   readonly model: string;

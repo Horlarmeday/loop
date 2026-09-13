@@ -163,6 +163,23 @@ A maintainer review of this branch raised nine issues; all were fixed.
      `/api/sessions/[id]`, `/api/sessions/[id]/messages`). See finding 9 on the
      `--webpack` flag.
 
+### Found during end-to-end verification
+
+Running the slice against live Postgres and Gemini exhausted the free-tier quota
+(20 requests/day on `gemini-3.8-flash`), which surfaced a tenth defect the mocked
+tests could not: **a provider 429 or 503 was masked as a generic 500.** The
+adapter let the SDK's bare `ApiError` escape, so the route had nothing to narrow
+on, and a transient quota blip was indistinguishable from a real server fault —
+with the provider's own `retryDelay` hint discarded.
+
+Fixed by adding `ModelUnavailableError` to `src/lib/model/types.ts` (never
+produced a response — retryable) alongside `ModelResponseError` (responded but
+unusable — final). The Gemini adapter translates `ApiError`, parsing the
+`retryDelay` out of the payload; the translation lives in the provider so callers
+stay on the right side of the vendor-SDK boundary. `POST /api/sessions` now
+returns **429** on quota exhaustion and **503** on overload, both carrying
+`Retry-After` when the provider supplies a delay.
+
 ### Discovered limitations
 
 - The Turbopack build is broken on `globals.css` (pre-existing on `main`); the
