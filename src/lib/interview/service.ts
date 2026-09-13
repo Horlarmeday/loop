@@ -301,7 +301,10 @@ export async function advanceInterviewSession(opts: {
         data: {
           status: 'COMPLETED',
           endedAt: new Date(),
-          state: state as object,
+          state: {
+            ...state,
+            answerCount: countAnswers(session.messages, 1),
+          } as object,
         },
       }),
     ]);
@@ -348,7 +351,10 @@ export async function advanceInterviewSession(opts: {
           data: {
             status: 'COMPLETED',
             endedAt: new Date(),
-            state: state as object,
+            state: {
+              ...state,
+              answerCount: countAnswers(session.messages, 1),
+            } as object,
           },
         }),
       ]);
@@ -442,7 +448,12 @@ export async function advanceInterviewSession(opts: {
             tokensIn: { increment: tokensIn },
             tokensOut: { increment: tokensOut },
             costUsd: { increment: cost },
-            state: state as object,
+            // ! answerCount only on the write that actually ends the session:
+            // ! stamping a running session would leave a stale count behind
+            // ! whenever the interview continues past this turn.
+            state: (isNowCompleted
+              ? { ...state, answerCount: countAnswers(session.messages, 1) }
+              : state) as object,
             ...(isNowCompleted
               ? { status: 'COMPLETED', endedAt: new Date() }
               : {}),
@@ -470,10 +481,29 @@ export async function advanceInterviewSession(opts: {
       throw error;
     }
 
-    const failedUsage =
-      error instanceof ModelResponseError ? error.usage : null;
+    if (error instanceof ModelResponseError) {
+      // ! An unusable response is retryable from the room, so the session stays
+      // ! ACTIVE and the unresponded turn is NOT persisted — a FAILED session
+      // ! rejects the next answer with NOT_ACTIVE and strands the user on a
+      // ! Retry button that cannot work. Usage is still recorded: a blocked or
+      // ! truncated response is billed even though it produced nothing.
+      if (error.usage) {
+        await prisma.session
+          .update({
+            where: { id: session.id, status: 'ACTIVE' },
+            data: {
+              tokensIn: { increment: error.usage.tokensIn },
+              tokensOut: { increment: error.usage.tokensOut },
+              costUsd: { increment: calculateCostUsd(model, error.usage) },
+            },
+          })
+          .catch(() => undefined);
+      }
 
-    // Persist candidate message and mark session failed with any billed spend
+      throw error;
+    }
+
+    // Persist candidate message and mark session failed on an unrecognised fault
     await prisma
       .$transaction([
         prisma.message.create({
@@ -492,14 +522,13 @@ export async function advanceInterviewSession(opts: {
           data: {
             status: 'FAILED',
             endedAt: new Date(),
-            state: state as object,
-            ...(failedUsage
-              ? {
-                  tokensIn: { increment: failedUsage.tokensIn },
-                  tokensOut: { increment: failedUsage.tokensOut },
-                  costUsd: { increment: calculateCostUsd(model, failedUsage) },
-                }
-              : {}),
+            // ! The path that needs this most: a session that died mid-turn is
+            // ! exactly the abandoned shape the sweeper evaluates as partial,
+            // ! and the room already promises the user as much.
+            state: {
+              ...state,
+              answerCount: countAnswers(session.messages, 1),
+            } as object,
           },
         }),
       ])
@@ -507,6 +536,109 @@ export async function advanceInterviewSession(opts: {
 
     throw error;
   }
+}
+
+/**
+ * Ends an active interview session at the user's request ([[adr-0010]]).
+ * Dispatches FINISH{MANUAL_END} and marks the session COMPLETED.
+ *
+ * Records how many substantive answers the session collected so the Evaluator
+ * can later apply the partial-evaluation threshold. Nothing is evaluated here.
+ */
+export async function endInterviewSession(opts: {
+  sessionId: string;
+  userId: string;
+}): Promise<{
+  session: { id: string; status: string; endedAt: Date | null };
+  state: InterviewState;
+  answerCount: number;
+}> {
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+    include: { messages: { orderBy: { createdAt: 'asc' } } },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.status !== 'ACTIVE') {
+    throw new SessionError(
+      'NOT_ACTIVE',
+      `Cannot end a ${session.status} session`,
+    );
+  }
+
+  const config = parseSessionConfig(session.config);
+  const parsedState = parseInterviewState(session.state);
+  const currentState =
+    parsedState ??
+    rehydrateInterviewState({
+      config,
+      messages: session.messages,
+      seedQuestions: SEED_QUESTIONS,
+      sessionStatus: session.status,
+    });
+
+  const state = next(currentState, { type: 'FINISH', reason: 'MANUAL_END' });
+  const answerCount = countAnswers(session.messages);
+
+  let updated;
+  try {
+    updated = await prisma.session.update({
+      where: { id: session.id, status: 'ACTIVE' },
+      data: {
+        status: 'COMPLETED',
+        endedAt: new Date(),
+        state: { ...state, answerCount } as object,
+      },
+    });
+  } catch (error) {
+    // ! Losing the status guard race is the same situation as the pre-read
+    // ! NOT_ACTIVE check, so it must reach the client as the same 409. Left
+    // ! unmapped, Prisma's P2025 falls through to a generic 500 and the answer
+    // ! depends on whether the concurrent end landed before or after the read.
+    if (isRecordNotFound(error)) {
+      throw new SessionError(
+        'NOT_ACTIVE',
+        'Session was already ended concurrently',
+      );
+    }
+    throw error;
+  }
+
+  return { session: updated, state, answerCount };
+}
+
+// ! Every terminal write carries this, not just the manual end. Absent, it
+// ! round-trips to undefined and the Evaluator's partial threshold never fires
+// ! ([[adr-0010]]) — so a session that died after eight good answers looks like
+// ! one with no evidence at all. `pending` covers the answer being persisted in
+// ! the same transaction, which is not yet in the loaded messages.
+function countAnswers(
+  messages: Array<{ role: string }>,
+  pending: number = 0,
+): number {
+  return messages.filter((m) => m.role === 'USER').length + pending;
+}
+
+// ! Narrowed structurally rather than with instanceof: the tests mock @/lib/db
+// ! wholesale, so a Prisma error class imported here would never match what the
+// ! mock throws, and the guard would pass while testing nothing.
+function isRecordNotFound(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'P2025'
+  );
 }
 
 /**

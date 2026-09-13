@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { getSessionWithConfig } from '@/lib/interview';
+import { getSessionWithConfig, toRoomView } from '@/lib/interview';
 import { SessionConfigError, SessionError } from '@/lib/session';
 
 export const runtime = 'nodejs';
@@ -14,7 +14,11 @@ export async function GET(
 
   try {
     const session = await getSessionWithConfig(id, user.id);
-    return NextResponse.json(session);
+
+    // ! One projection, not two. toRoomView is the single allow-list deciding
+    // ! what may reach the browser ([[adr-0005]]); hand-rolling the same strip
+    // ! here would be a second place for a counter to creep back in.
+    return NextResponse.json(toRoomView(session));
   } catch (error) {
     if (error instanceof SessionConfigError) {
       return NextResponse.json(

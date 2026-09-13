@@ -3,6 +3,10 @@ import { prisma } from '@/lib/db';
 import { getModel } from '@/lib/model';
 import { calculateCostUsd } from '@/lib/model/pricing';
 import type { ChatMessage, LanguageModel } from '@/lib/model/types';
+// ! From the module, not the @/lib/interview barrel: the barrel re-exports
+// ! service.ts, which pulls the model seam and the Prisma client into the
+// ! evaluator's import graph for the sake of one pure parser.
+import { parseInterviewState } from '@/lib/interview/machine';
 import { buildProficiencyUpserts } from '@/lib/proficiency';
 import { parseSessionConfig, SessionError } from '@/lib/session';
 import { assembleEvaluatorPrompt, assembleRetryMessage } from './prompt';
@@ -203,7 +207,15 @@ export async function evaluateSession(
     tokensOut: totalTokensOut,
   });
 
-  const isPartial = session.status !== 'COMPLETED';
+  // ! Not `status !== 'COMPLETED'` alone. A manual end writes COMPLETED
+  // ! ([[adr-0010]] has no ABANDONED status to write — SessionStatus is ACTIVE |
+  // ! COMPLETED | FAILED), so keying only off status scored a two-answer
+  // ! walk-away as full evidence and fed it into the Readiness Verdict, while a
+  // ! session that merely died mid-turn was correctly partial. completionReason
+  // ! is persisted on every terminal write, so it is the honest signal.
+  const isPartial =
+    session.status !== 'COMPLETED' ||
+    parseInterviewState(session.state)?.completionReason === 'MANUAL_END';
 
   const proficiencyUpsertPromises = await buildProficiencyUpserts(prisma, {
     userId: session.userId,

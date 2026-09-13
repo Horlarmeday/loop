@@ -487,5 +487,24 @@ describe('Interview State Machine (Pure Reducer)', () => {
         }),
       ).toBeNull();
     });
+
+    it('round-trips answerCount, which the Evaluator reads back off state', () => {
+      const written = {
+        ...initInterviewState({ config: mockConfig, initialQuestion: q1 }),
+        answerCount: 4,
+      };
+
+      // Zod strips unknown keys, so a field written but absent from the schema
+      // comes back undefined and the partial-evaluation threshold never fires.
+      expect(parseInterviewState(written)?.answerCount).toBe(4);
+    });
+
+    it('leaves answerCount absent when it was never written', () => {
+      const valid = initInterviewState({
+        config: mockConfig,
+        initialQuestion: q1,
+      });
+      expect(parseInterviewState(valid)?.answerCount).toBeUndefined();
+    });
   });
 });
