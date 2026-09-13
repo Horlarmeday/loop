@@ -725,6 +725,40 @@ describe('advanceInterviewSession', () => {
       );
     });
 
+    it('maps a lost status-guard race to NOT_ACTIVE rather than a generic fault', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(endableSession);
+      // A concurrent end or turn-cap completion landed between the read and the
+      // guarded update, so `where: { status: 'ACTIVE' }` matches no row.
+      sessionUpdateMock.mockRejectedValueOnce(
+        Object.assign(new Error('Record to update not found.'), {
+          code: 'P2025',
+        }),
+      );
+
+      // Same situation as the pre-read check, so it must reach the client as
+      // the same 409 rather than depending on which side of the read it fell.
+      await expect(
+        endInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+        }),
+      ).rejects.toMatchObject({ name: 'SessionError', code: 'NOT_ACTIVE' });
+    });
+
+    it('does not disguise an unrelated database fault as NOT_ACTIVE', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(endableSession);
+      sessionUpdateMock.mockRejectedValueOnce(
+        Object.assign(new Error('connection terminated'), { code: 'P1001' }),
+      );
+
+      await expect(
+        endInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+        }),
+      ).rejects.toThrow(/connection terminated/);
+    });
+
     it('refuses to end a session that is already over', async () => {
       sessionFindUniqueMock.mockResolvedValueOnce({
         ...endableSession,

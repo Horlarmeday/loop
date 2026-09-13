@@ -45,6 +45,11 @@ export const sessionConfigInputSchema = z
   })
   .strict();
 
+// ! Derived, not hand-written: a parallel interface drifted the moment `practice`
+// ! was added to the schema, leaving the declared input type contradicting what
+// ! createSessionConfig actually accepts.
+export type SessionConfigInput = z.input<typeof sessionConfigInputSchema>;
+
 // ! Practice runs below the system difficulty ([[adr-0009]]). Difficulty stays
 // ! system-owned either way — the user opts into practice, never into a number.
 export const PRACTICE_DIFFICULTY = 2;

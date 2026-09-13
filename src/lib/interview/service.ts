@@ -573,16 +573,43 @@ export async function endInterviewSession(opts: {
   const state = next(currentState, { type: 'FINISH', reason: 'MANUAL_END' });
   const answerCount = session.messages.filter((m) => m.role === 'USER').length;
 
-  const updated = await prisma.session.update({
-    where: { id: session.id, status: 'ACTIVE' },
-    data: {
-      status: 'COMPLETED',
-      endedAt: new Date(),
-      state: { ...state, answerCount } as object,
-    },
-  });
+  let updated;
+  try {
+    updated = await prisma.session.update({
+      where: { id: session.id, status: 'ACTIVE' },
+      data: {
+        status: 'COMPLETED',
+        endedAt: new Date(),
+        state: { ...state, answerCount } as object,
+      },
+    });
+  } catch (error) {
+    // ! Losing the status guard race is the same situation as the pre-read
+    // ! NOT_ACTIVE check, so it must reach the client as the same 409. Left
+    // ! unmapped, Prisma's P2025 falls through to a generic 500 and the answer
+    // ! depends on whether the concurrent end landed before or after the read.
+    if (isRecordNotFound(error)) {
+      throw new SessionError(
+        'NOT_ACTIVE',
+        'Session was already ended concurrently',
+      );
+    }
+    throw error;
+  }
 
   return { session: updated, state, answerCount };
+}
+
+// ! Narrowed structurally rather than with instanceof: the tests mock @/lib/db
+// ! wholesale, so a Prisma error class imported here would never match what the
+// ! mock throws, and the guard would pass while testing nothing.
+function isRecordNotFound(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'P2025'
+  );
 }
 
 /**

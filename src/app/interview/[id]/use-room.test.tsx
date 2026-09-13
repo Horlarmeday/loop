@@ -126,13 +126,33 @@ describe('useRoom', () => {
     expect(result.current.state.transcriptOpen).toBe(false);
   });
 
-  it('completes when the turn ends the interview', () => {
+  it('completes when the turn ends the interview, emptying the composer', () => {
     const { result } = renderHook(() => useRoom(view));
 
     act(() => result.current.setDraft('Final answer.'));
     act(() => result.current.beginTurn());
     act(() => result.current.completeTurn({ prompt: null, isCompleted: true }));
 
+    expect(result.current.state.phase).toBe('complete');
+    // The answer is already in the transcript; leaving it in the draft would
+    // show it still typed in on the terminal screen, as though unsent.
+    expect(result.current.state.draft).toBe('');
+    expect(result.current.state.transcript.at(-1)).toMatchObject({
+      role: 'YOU',
+      content: 'Final answer.',
+    });
+  });
+
+  it('keeps the finished question on screen, so terminal state keys off phase', () => {
+    const { result } = renderHook(() => useRoom(view));
+
+    act(() => result.current.setDraft('Final answer.'));
+    act(() => result.current.completeTurn({ prompt: null, isCompleted: true }));
+
+    // prompt stays non-null once complete: `prompt === null` is not the signal.
+    expect(result.current.state.prompt?.content).toBe(
+      'Design cache invalidation.',
+    );
     expect(result.current.state.phase).toBe('complete');
   });
 

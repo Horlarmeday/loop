@@ -717,3 +717,76 @@ pnpm build       compiles
   `ASKING` from `PROBING`.~~ **Resolved in G3:** `toRoomView` derives
   `prompt.isFollowUp` server-side and emits the boolean, never the
   `probesCount` behind it.
+
+---
+
+## Review fixes — pre-merge code review
+
+Five defects found reviewing the branch against `main`. All fixed; each fix is
+covered by a test that was confirmed to fail against the pre-fix code (revert the
+fix, run the file, see the new test go red), so the tests prove the behaviour
+rather than merely accompanying it.
+
+**1. `answerCount` was written but stripped on every read.** `endInterviewSession`
+persisted `state: { ...state, answerCount }`, but `answerCount` was not a field of
+`interviewStateSchema`, and Zod strips unknown keys — so `parseInterviewState`
+returned state without it. The value was durable in the JSON column and unreadable
+through the only parser the codebase uses, meaning the future Evaluator would have
+read `undefined` and ADR 0010's threshold would never have fired. The existing test
+asserted on the mocked `update` arguments, never a read-back, which is why it
+passed. Added `answerCount` to the schema and the `InterviewState` interface, plus
+a round-trip test through `parseInterviewState`.
+
+**2. A lost status-guard race returned 500 instead of 409.** The
+`where: { status: 'ACTIVE' }` guard is deliberate, but losing the race throws
+Prisma `P2025`, which no handler narrowed on, so it fell through to the route's
+generic 500. The identical user-visible situation — the session is already over —
+returns 409 via the pre-read check, so the status code depended on which side of
+the TOCTOU window between `findUnique` and the guarded `update` the concurrent end
+landed. Mapped `P2025` to `SessionError('NOT_ACTIVE')`. Narrowed structurally on
+`code === 'P2025'` rather than with `instanceof`, because the tests mock
+`@/lib/db` wholesale and an imported Prisma error class would never match what the
+mock throws — the guard would pass while testing nothing. A second test asserts an
+unrelated database fault (`P1001`) is *not* disguised as `NOT_ACTIVE`.
+
+**3. `SessionConfigInput` never gained `practice`.** B3 added the field to
+`sessionConfigInputSchema` but not to the hand-written interface, which is the type
+`createInterviewSession` declares. The flag worked at runtime — the route passes an
+inferred Zod type and structural typing lets the extra property through — but the
+declared contract contradicted what the function accepted, and any annotated
+literal would hit excess-property checking. Deleted the interface and derived it:
+`z.input<typeof sessionConfigInputSchema>`, defined in `config.ts` beside the
+schema because `config.ts` already imports `types.ts` and the reverse would cycle.
+Verified at the type level that `practice` is now accepted and `difficulty` still
+rejected (ADR 0009 holds).
+
+**4. `Dialog` re-ran its focus effect on every parent render.** `onDismiss` was an
+effect dependency, and callers pass inline arrows, so any parent re-render while
+the dialog was open tore down the effect — cleanup refocused the captured opener,
+setup re-captured `document.activeElement` and yanked focus back to
+`[data-autofocus]`. That discards the user's tab position and can corrupt the
+restore target to an element inside the panel. The room makes this the expected
+case, not an edge case: draft, phase and transcript all change underneath an open
+end-session dialog. `onDismiss` now lives in a ref so the effect depends on
+`[open]` alone. Two tests: focus holds across a parent re-render, and opener
+restoration still works after one.
+
+**5. `completeTurn` kept the draft on the final turn.** `draft: next.isCompleted ?
+prev.draft : ''` retained the answer that had already been appended to the
+transcript two lines above, leaving the submitted text in the composer while
+`phase === 'complete'` — visible as an unsent answer on the terminal screen, and
+contradicting `setDraft`'s rule that a non-empty draft means `answering`. The
+retention rationale covers a *failure*, where `failTurn` preserves the draft for
+retry; it does not extend to a turn that succeeded and ended the session. Now
+cleared unconditionally. Also added a test pinning that `prompt` stays non-null
+once complete, so G4's terminal-state rendering keys off `phase` rather than
+`prompt === null`.
+
+```
+pnpm test        16 files, 177 passed (was 170)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
+
+Still no browser verification — that remains §6, unchanged by these fixes.

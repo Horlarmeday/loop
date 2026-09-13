@@ -39,6 +39,10 @@ export const interviewStateSchema = z.object({
   askedQuestionIds: z.array(z.string()),
   isCompleted: z.boolean(),
   completionReason: completionReasonSchema.optional(),
+  // ! Part of the schema because Zod strips unknown keys: written but absent
+  // ! here, it round-trips to undefined and the Evaluator's threshold never
+  // ! fires ([[adr-0010]]).
+  answerCount: z.number().int().min(0).optional(),
 });
 
 export interface InterviewState {
@@ -51,6 +55,7 @@ export interface InterviewState {
   askedQuestionIds: string[];
   isCompleted: boolean;
   completionReason?: CompletionReason;
+  answerCount?: number;
 }
 
 export type InterviewEvent =

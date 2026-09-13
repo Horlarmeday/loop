@@ -11,9 +11,3 @@ export interface SessionConfig {
   probeBudget: number;
   turnCap: number;
 }
-
-export interface SessionConfigInput {
-  topic: string;
-  style: SessionStyle;
-  length: SessionLength;
-}

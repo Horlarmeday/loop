@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from './button';
@@ -128,6 +128,82 @@ describe('Dialog', () => {
 
     await userEvent.tab({ shift: true });
     expect(end).toHaveFocus();
+  });
+
+  it('holds focus when the parent re-renders underneath an open dialog', async () => {
+    function Rerendering() {
+      const [open, setOpen] = useState(false);
+      const [tick, setTick] = useState(0);
+
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>End</Button>
+          <Button onClick={() => setTick((t) => t + 1)}>Tick {tick}</Button>
+          <Dialog
+            open={open}
+            // Inline arrow: a fresh identity on every render, which is what
+            // callers actually pass.
+            onDismiss={() => setOpen(false)}
+            title="End this session?"
+            actions={
+              <>
+                <Button variant="secondary" data-autofocus>
+                  Keep working
+                </Button>
+                <Button variant="danger">End session</Button>
+              </>
+            }
+          />
+        </>
+      );
+    }
+
+    render(<Rerendering />);
+    await userEvent.click(screen.getByRole('button', { name: 'End' }));
+
+    const end = screen.getByRole('button', { name: 'End session' });
+    await userEvent.tab();
+    expect(end).toHaveFocus();
+
+    // The room re-renders constantly underneath the end dialog (draft, phase,
+    // transcript). Re-running the focus effect would discard the tab position
+    // and could leave the restore target pointing inside the panel.
+    act(() => {
+      screen.getByRole('button', { name: /^Tick/ }).click();
+    });
+
+    expect(end).toHaveFocus();
+  });
+
+  it('still restores focus to the opener after a parent re-render', async () => {
+    function Rerendering() {
+      const [open, setOpen] = useState(false);
+      const [tick, setTick] = useState(0);
+
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>End</Button>
+          <Button onClick={() => setTick((t) => t + 1)}>Tick {tick}</Button>
+          <Dialog
+            open={open}
+            onDismiss={() => setOpen(false)}
+            title="End this session?"
+            actions={<Button data-autofocus>Keep working</Button>}
+          />
+        </>
+      );
+    }
+
+    render(<Rerendering />);
+    const opener = screen.getByRole('button', { name: 'End' });
+    await userEvent.click(opener);
+
+    act(() => {
+      screen.getByRole('button', { name: /^Tick/ }).click();
+    });
+    await userEvent.keyboard('{Escape}');
+
+    expect(opener).toHaveFocus();
   });
 
   it('runs its action without dismissing on its own', async () => {

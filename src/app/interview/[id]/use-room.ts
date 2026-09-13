@@ -117,7 +117,11 @@ export function useRoom(view: RoomView) {
               ]
             : []),
         ],
-        draft: next.isCompleted ? prev.draft : '',
+        // ! Cleared on every completed turn, the last one included: the text is
+        // ! already in the transcript above, so keeping it would leave the
+        // ! submitted answer sitting in the composer on the terminal screen.
+        // ! The draft survives a *failure* instead, via failTurn.
+        draft: '',
         failure: null,
       }));
     },

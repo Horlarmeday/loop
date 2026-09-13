@@ -22,8 +22,19 @@ export function Dialog({
   onDismiss,
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
+
+  // ! onDismiss is read through a ref so it is not an effect dependency. Callers
+  // ! pass inline arrows, so depending on it re-ran the whole effect on every
+  // ! parent render: cleanup refocused the opener, setup then re-captured
+  // ! document.activeElement and yanked focus back, discarding the user's tab
+  // ! position. The room re-renders constantly underneath an open dialog.
+  const onDismissRef = useRef(onDismiss);
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  });
 
   // ! Focus is restored to whatever opened the dialog, not to document.body.
   // ! Losing the end control after dismissing strands a keyboard user, and the
@@ -32,6 +43,7 @@ export function Dialog({
     if (!open) return;
 
     const opener = document.activeElement as HTMLElement | null;
+    openerRef.current = opener;
     const panel = panelRef.current;
 
     // ! Query for the fallback only if the marked control is absent. Chaining
@@ -45,7 +57,7 @@ export function Dialog({
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onDismiss();
+        onDismissRef.current();
         return;
       }
 
@@ -72,7 +84,7 @@ export function Dialog({
       document.removeEventListener('keydown', onKeyDown);
       opener?.focus();
     };
-  }, [open, onDismiss]);
+  }, [open]);
 
   if (!open) return null;
 
