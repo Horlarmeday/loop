@@ -1361,3 +1361,80 @@ the live regions that announced nothing. Each is recorded above with how it was
 proved rather than assumed, usually by reverting the fix and watching a test go
 red. The two that mattered most were invisible to jsdom and only the browser pass
 could see them.
+
+---
+
+## Review fixes — fifth pre-merge code review
+
+One finding, and it is a semantics defect rather than a UI one: **a manually
+ended interview would later have been scored as a complete one.**
+
+`endInterviewSession` persists `status: 'COMPLETED'` for a user-initiated end
+(`service.ts:595`), and the Evaluator derived the partial flag as
+`session.status !== 'COMPLETED'` (`evaluator.ts:206`). ADR-0010 §1 requires an
+abandoned session to produce a Report flagged `partial: true` and be excluded from
+the Readiness Verdict — but under that derivation a user who ended after two
+answers was indistinguishable from one who ran to the turn cap.
+
+The asymmetry is what makes it concrete. The FAILED path in
+`advanceInterviewSession` (`service.ts:520-533`) writes `FAILED`, which *does*
+yield `isPartial === true`. So a session that merely died mid-turn was treated as
+partial, while one the user deliberately abandoned was not — the opposite of the
+intent, and the wrong direction: the deliberate walk-away is the one holding less
+evidence.
+
+`SessionStatus` is `ACTIVE | COMPLETED | FAILED` (`schema.prisma:14-18`); there is
+no `ABANDONED` member and no migration adds one, though `evaluator.test.ts`
+already exercised `status: 'ABANDONED'` — a value the enum cannot hold, so that
+test was proving nothing reachable.
+
+**The fix.** `isPartial` now also consults `completionReason`, which is persisted
+on every terminal write:
+
+```ts
+session.status !== 'COMPLETED' ||
+  parseInterviewState(session.state)?.completionReason === 'MANUAL_END'
+```
+
+`FAILED` stays partial; `MANUAL_END` becomes partial; `TURN_CAP_REACHED` and
+`QUESTIONS_EXHAUSTED` stay whole. `parseInterviewState` is imported from
+`@/lib/interview/machine` rather than the `@/lib/interview` barrel — the barrel
+re-exports `service.ts`, which would pull the model seam and the Prisma client
+into the Evaluator's import graph for the sake of one pure parser.
+
+**Deliberate deviation:** §9 scopes out partial evaluation and `ABANDONED`, and
+this does not build either. It corrects how an already-persisted field is read,
+because `answerCount` is being written *now* for a consumer that would have read
+it wrongly. Adding `ABANDONED` to `SessionStatus` remains the cleaner model and
+belongs with the issue that builds the abandonment sweep.
+
+### Testing evidence
+
+The `ABANDONED` test is replaced by four covering the endings that are actually
+reachable: manual end (partial despite COMPLETED), FAILED (partial), cap-reached
+(whole), and a completion whose `state` does not parse (whole — rows written
+before `state` existed must not silently become partial).
+
+Reverted the fix and confirmed red: against the pre-fix derivation the manual-end
+test fails (`expected false to be true`) while the other three pass, which is
+exactly the discrimination the change adds — the two whole cases and the FAILED
+case were never in question.
+
+```
+pnpm test        28 files, 324 passed (was 321)
+npx tsc --noEmit clean
+pnpm lint        clean
+```
+
+### Discovered limitations
+
+- **`status` still cannot distinguish the three endings on its own.** Anything
+  that reads `Session.status` without also reading `state.completionReason` will
+  treat a walk-away as a full interview. This fix corrects the one consumer that
+  exists; a future reader could repeat the mistake. `ABANDONED` is the real fix.
+- **Nothing reads the flag yet.** `getModel('evaluator')` has no adapter, so this
+  is latent — worth fixing before rows accumulate, not because anything observes
+  it today.
+- **The ≥3 threshold is still unimplemented.** `answerCount` is recorded and now
+  the partial flag is derived correctly, but applying ADR-0010's "at least 3
+  substantive answers" remains the Evaluator's job.

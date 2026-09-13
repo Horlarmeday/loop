@@ -397,25 +397,82 @@ describe('Evaluator Service (Tier-1)', () => {
     ).rejects.toThrow(/empty transcript/);
   });
 
-  it('flags report as partial: true when session is ABANDONED', async () => {
-    sessionFindUniqueMock.mockResolvedValue({
-      ...mockSession,
-      status: 'ABANDONED',
-    });
+  // The partial flag decides whether a session's evidence reaches the Readiness
+  // Verdict ([[adr-0010]] §1), and the three endings below are indistinguishable
+  // by `status` alone — SessionStatus has no ABANDONED member to separate them.
+  describe('partial flag', () => {
+    function stateWith(completionReason: string) {
+      return {
+        phase: 'SCORING',
+        config: mockSession.config,
+        currentQuestion: {
+          id: 'seed-sys-cache-inv',
+          topicId: 'system-design',
+          conceptId: 'cache-invalidation',
+          prompt: 'Explain cache invalidation.',
+          focalPoints: ['TTL'],
+        },
+        questionIndex: 0,
+        probesCount: 0,
+        turnCount: 4,
+        askedQuestionIds: ['seed-sys-cache-inv'],
+        isCompleted: true,
+        completionReason,
+        answerCount: 2,
+      };
+    }
 
-    const mockModel = createMockModel([{ text: validReportJson }]);
+    async function partialFlagFor(session: object) {
+      sessionFindUniqueMock.mockResolvedValue(session);
+      await evaluateSession({
+        sessionId: 'sess-123',
+        modelOverride: createMockModel([{ text: validReportJson }]),
+      });
 
-    await evaluateSession({
-      sessionId: 'sess-123',
-      modelOverride: mockModel,
-    });
+      return reportCreateMock.mock.calls.at(-1)?.[0]?.data?.partial;
+    }
 
-    expect(reportCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          partial: true,
+    it('flags a manual end partial, though its status is COMPLETED', async () => {
+      // The case status alone cannot see: the user walked away after two
+      // answers, and the end route writes COMPLETED because there is no
+      // ABANDONED to write. Scored as full evidence, this reaches the verdict.
+      expect(
+        await partialFlagFor({
+          ...mockSession,
+          status: 'COMPLETED',
+          state: stateWith('MANUAL_END'),
         }),
-      }),
-    );
+      ).toBe(true);
+    });
+
+    it('flags a session that died mid-turn partial', async () => {
+      expect(await partialFlagFor({ ...mockSession, status: 'FAILED' })).toBe(
+        true,
+      );
+    });
+
+    it('leaves an interview that ran to the cap whole', async () => {
+      // The negative that keeps the change honest: a real completion must not
+      // be excluded from the verdict as though the user had abandoned it.
+      expect(
+        await partialFlagFor({
+          ...mockSession,
+          status: 'COMPLETED',
+          state: stateWith('TURN_CAP_REACHED'),
+        }),
+      ).toBe(false);
+    });
+
+    it('leaves a completion carrying no readable state whole', async () => {
+      // Rows written before answerCount/state existed parse to null. They must
+      // read as the ordinary completions they are, not silently become partial.
+      expect(
+        await partialFlagFor({
+          ...mockSession,
+          status: 'COMPLETED',
+          state: null,
+        }),
+      ).toBe(false);
+    });
   });
 });
