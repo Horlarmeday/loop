@@ -404,12 +404,13 @@ Route/service tests in the existing style:
 
 Tests are not evidence the room feels right. Per CLAUDE.md's 30-second reality check:
 
-- [ ] Run the real app; drive a real interview against Gemini end to end
-- [ ] Observe **every one of the 12 states** in the browser — dark and light,
-      desktop and ~400px. Screenshot each
-- [ ] Force each failure: 429, 503, 502. Confirm the answer survives all three
-- [ ] Confirm zero console errors and zero label-association issues
-- [ ] Measure contrast on the dim surfaces rather than assuming
+- [x] Run the real app; drive a real interview against Gemini end to end
+- [~] Observe the states in the browser — **partial**: nine of twelve captured at
+      desktop; **the room never rendered dark by its own doing** (see the theme
+      defect below), and the narrow capture clamped to 500px rather than ~400px
+- [x] Force each failure: 429, 503, 502. Confirm the answer survives all three
+- [x] Confirm zero console errors and zero label-association issues
+- [x] Measure contrast on the dim surfaces rather than assuming (done in G6)
 
 ---
 
@@ -1090,7 +1091,93 @@ pnpm lint        clean
 prettier --check clean
 ```
 
-Still no browser verification — §6 remains open, unchanged by these fixes.
+### §6 — Browser pass (run; one blocking defect found)
+
+Driven against a real dev server with a real Gemini interview: a session created
+through `POST /api/sessions`, an answer submitted with ⌘↵, and a genuine probe
+returned ("If peak write volume causes replica lag to climb across all replicas,
+your fallback mechanism redirects those reads back to the primary — which is
+already saturated…"). Screenshots in `.browser-pass/` (gitignored).
+
+#### X4 — `data-theme="dark"` on the room is inert · **blocking**
+
+**The room renders light on a light-mode machine.** G2 decided the room would pin
+dark on its own container rather than on `<html>`, and its Review claimed that
+kept the room dark while the shell followed the system. Measured in the browser,
+it does nothing:
+
+| Probe | Value |
+| --- | --- |
+| `data-theme` on the room element | `"dark"` |
+| room element is `document.documentElement` | `false` (it is a `DIV`) |
+| `data-theme` on `<html>` | `null` |
+| `prefers-color-scheme: dark` | `false` |
+| `--graphite-bg-base` resolved **at the room** | `#f7f8fa` (light) |
+| room `background-color` | `rgb(247, 248, 250)` |
+
+Every palette selector in `globals.css` is `:root`-scoped — `:root`,
+`:root[data-theme='light']`, and
+`@media (prefers-color-scheme: light) :root:not([data-theme])`. An attribute on a
+descendant `div` matches none of them, so the room inherits whatever the root
+resolved. Forcing `prefers-color-scheme: dark` renders the room correctly
+(`#0c0d0f`), which proves the attribute contributes nothing.
+
+This breaks `DESIGN.md` §3 — the interview screen is dark *by design* — and the
+"focused dark room" premise of Pass 2 §1, on the most common setup for a daytime
+machine. jsdom cannot see it: no cascade, no `prefers-color-scheme`.
+
+The fix is small in principle (scope the palette to `[data-theme]` as well as
+`:root`, or set the attribute on `<html>`), but it touches issue 2's token file,
+so it is raised rather than patched mid-pass.
+
+#### Verified in the browser
+
+- **(a) idle** — question lit, room quiet, nothing competing. The HITL shot.
+- **(b) answering** — question stays in the room, composer grows, focus ring visible.
+- **(c) waiting** — 7 bars animating `room-pulse` 1.4s, "Interviewer is responding",
+  composer unmounted, prompt gone, End still reachable.
+- **(d) probe** — `FOLLOW-UP` marker, previous question gone, composer cleared.
+- **(e) transcript** — reference panel beside the live question; prompt and input
+  stay reachable; `Esc` closes.
+- **(f) end dialog** — `aria-modal`, verbatim copy, focus on "Keep working", trapped.
+- **(g) complete** — bare header, no cause named, controls dropped.
+- **(h) practice** — hatched marker + "Excluded from Readiness Verdict", quiet.
+- **(i) all three failures** — 503 and 502 retryable with the draft live and
+  editable; 429 locks **both** the banner's Retry *and* the composer's Submit and
+  textarea; no countdown; no raw provider text; none claims the answer was "saved".
+
+**Guarantees confirmed against a real server, not a mock:**
+
+- **No counter reaches the browser.** None of `turnCap`, `probeBudget`,
+  `turnCount`, `probesCount`, `questionIndex`, `"difficulty"` appears anywhere in
+  the served page HTML, including the RSC payload, on a session whose difficulty
+  is 2. This closes the G2 concern that props to a client component are readable
+  in page source.
+- The follow-up marker **survives a reload** — `isFollowUp` is derived
+  server-side, so a probe still reads as a probe after a refresh.
+- Transcript closed on every load, including a mid-interview reload ([[adr-0004]]).
+- Practice creation works end to end: `practice: true`, difficulty 2, marker shown.
+- **Zero console messages** in every state, including zero label-association
+  issues — X2's carried D5 requirement, finally confirmed in a browser.
+
+#### Not verified
+
+- **Dark rendering by the room's own doing** — blocked on X4.
+- **Light theme as a deliberate state** — indistinguishable from the defect until
+  X4 is fixed.
+- **~400px** — Chrome clamped the window to 500px. At that width there is no
+  horizontal overflow, the question reflows to 28px and the header wraps with the
+  practice marker intact.
+- **Reduced motion** — the `room-pulse` keyframes are in the served CSS, but the
+  static fallback was not observed on a live element under emulation.
+- **A real screen reader** — the announcer is correct in the accessibility tree
+  (`paragraph atomic live="polite"` carrying the utterance), but no AT was driven.
+
+*Harness note, not a product defect:* CDP `fill()` sets the DOM value without
+moving React state, and re-setting an identical string is a no-op because React 19
+tracks the node's value. Driving the composer required clearing first and setting
+through the native setter. Two early "submit did nothing" observations traced to
+this, not to the room.
 
 ### Discovered limitations
 
