@@ -1,0 +1,151 @@
+'use client';
+
+import { useCallback, useState } from 'react';
+import type { RoomTurn, RoomView } from '@/lib/interview/session-view';
+
+export type FailureKind =
+  'provider-unavailable' | 'quota-exhausted' | 'unusable-response';
+
+export type RoomPhase =
+  'idle' | 'answering' | 'waiting' | 'complete' | 'expired';
+
+export interface RoomFailure {
+  kind: FailureKind;
+  retryable: boolean;
+}
+
+export interface RoomState {
+  phase: RoomPhase;
+  prompt: { content: string; isFollowUp: boolean } | null;
+  transcript: RoomTurn[];
+  draft: string;
+  /** A banner over a live room, never a replacement screen. */
+  failure: RoomFailure | null;
+  practice: boolean;
+  transcriptOpen: boolean;
+  endDialogOpen: boolean;
+}
+
+/** 503 and 429 leave the session ACTIVE; 502 is retryable since the turn is not persisted. */
+export function toFailure(status: number): RoomFailure | null {
+  if (status === 503) {
+    return { kind: 'provider-unavailable', retryable: true };
+  }
+  if (status === 429) {
+    return { kind: 'quota-exhausted', retryable: false };
+  }
+  if (status === 502) {
+    return { kind: 'unusable-response', retryable: true };
+  }
+  return null;
+}
+
+function initialPhase(view: RoomView): RoomPhase {
+  if (view.status === 'COMPLETED') return 'complete';
+  if (view.status === 'EXPIRED') return 'expired';
+  return 'idle';
+}
+
+export function useRoom(view: RoomView) {
+  const [state, setState] = useState<RoomState>(() => ({
+    phase: initialPhase(view),
+    prompt: view.prompt
+      ? { content: view.prompt.content, isFollowUp: view.prompt.isFollowUp }
+      : null,
+    transcript: view.transcript,
+    draft: '',
+    failure: null,
+    practice: view.practice,
+    // ! Closed on every load, including a reload mid-interview. Reading your own
+    // ! words while answering is the crutch [[adr-0004]] exists to remove, so
+    // ! this is never persisted and never restored.
+    transcriptOpen: false,
+    endDialogOpen: false,
+  }));
+
+  const setDraft = useCallback((draft: string) => {
+    setState((prev) => ({
+      ...prev,
+      draft,
+      phase:
+        prev.phase === 'idle' && draft.length > 0
+          ? 'answering'
+          : prev.phase === 'answering' && draft.length === 0
+            ? 'idle'
+            : prev.phase,
+    }));
+  }, []);
+
+  const toggleTranscript = useCallback(() => {
+    setState((prev) => ({ ...prev, transcriptOpen: !prev.transcriptOpen }));
+  }, []);
+
+  const setEndDialogOpen = useCallback((endDialogOpen: boolean) => {
+    setState((prev) => ({ ...prev, endDialogOpen }));
+  }, []);
+
+  const beginTurn = useCallback(() => {
+    // ! The answer leaves the screen but not the state: it is restored verbatim
+    // ! if the turn fails. Losing it is the failure that makes the user close
+    // ! the tab (Pass 2 §7i).
+    setState((prev) => ({ ...prev, phase: 'waiting', failure: null }));
+  }, []);
+
+  const completeTurn = useCallback(
+    (next: {
+      prompt: { content: string; isFollowUp: boolean } | null;
+      isCompleted: boolean;
+    }) => {
+      setState((prev) => ({
+        ...prev,
+        phase: next.isCompleted ? 'complete' : 'idle',
+        prompt: next.prompt ?? prev.prompt,
+        transcript: [
+          ...prev.transcript,
+          {
+            id: `local-${prev.transcript.length}`,
+            role: 'YOU',
+            content: prev.draft,
+          },
+          ...(next.prompt
+            ? [
+                {
+                  id: `local-${prev.transcript.length + 1}`,
+                  role: 'INTERVIEWER' as const,
+                  content: next.prompt.content,
+                },
+              ]
+            : []),
+        ],
+        draft: next.isCompleted ? prev.draft : '',
+        failure: null,
+      }));
+    },
+    [],
+  );
+
+  const failTurn = useCallback((failure: RoomFailure) => {
+    // ! Back to answering with the draft intact, not to a dead end.
+    setState((prev) => ({ ...prev, phase: 'answering', failure }));
+  }, []);
+
+  const endSession = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      phase: 'complete',
+      endDialogOpen: false,
+      failure: null,
+    }));
+  }, []);
+
+  return {
+    state,
+    setDraft,
+    toggleTranscript,
+    setEndDialogOpen,
+    beginTurn,
+    completeTurn,
+    failTurn,
+    endSession,
+  };
+}

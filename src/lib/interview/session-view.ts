@@ -1,3 +1,4 @@
+import { parseInterviewState } from './machine';
 import type { SessionConfig } from '@/lib/session/types';
 
 export type RoomStatus = 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
@@ -13,7 +14,7 @@ export interface RoomView {
   status: RoomStatus;
   practice: boolean;
   context: { topic: string; style: string; length: string };
-  prompt: { id: string; content: string } | null;
+  prompt: { id: string; content: string; isFollowUp: boolean } | null;
   transcript: RoomTurn[];
 }
 
@@ -39,6 +40,7 @@ export function toRoomView(session: {
   practice: boolean;
   endedAt?: Date | null;
   config: SessionConfig;
+  state?: unknown;
   messages: SourceMessage[];
 }): RoomView {
   const transcript: RoomTurn[] = session.messages
@@ -62,9 +64,29 @@ export function toRoomView(session: {
       style: session.config.style,
       length: session.config.length,
     },
-    prompt: prompt ? { id: prompt.id, content: prompt.content } : null,
+    prompt: prompt
+      ? {
+          id: prompt.id,
+          content: prompt.content,
+          isFollowUp: isFollowUpPrompt(session.state),
+        }
+      : null,
     transcript,
   };
+}
+
+/**
+ * Whether the live prompt is a follow-up rather than a new question, so the
+ * marker survives a reload.
+ *
+ * ! A boolean, derived server-side, and never the count it came from. probesCount
+ * ! would tell the user how many probes a question has left and turnCount how far
+ * ! through the session they are — both forbidden ([[adr-0005]]). "This is a
+ * ! follow-up" carries no pace information: the user can already see that from
+ * ! the question in front of them.
+ */
+function isFollowUpPrompt(rawState: unknown): boolean {
+  return parseInterviewState(rawState)?.phase === 'PROBING';
 }
 
 /**

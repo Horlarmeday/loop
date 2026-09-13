@@ -55,6 +55,7 @@ describe('toRoomView', () => {
     expect(toRoomView(session).prompt).toEqual({
       id: 'm3',
       content: 'What breaks first?',
+      isFollowUp: false,
     });
   });
 
@@ -81,6 +82,65 @@ describe('toRoomView', () => {
 
   it('has no prompt before the interviewer has spoken', () => {
     expect(toRoomView({ ...session, messages: [] }).prompt).toBeNull();
+  });
+
+  describe('follow-up marking', () => {
+    const state = {
+      phase: 'PROBING',
+      config,
+      currentQuestion: {
+        id: 'seed-sys-cache-inv',
+        topicId: 'system-design',
+        conceptId: 'cache-invalidation',
+        prompt: 'Design cache invalidation.',
+        focalPoints: [],
+      },
+      questionIndex: 0,
+      probesCount: 1,
+      turnCount: 3,
+      askedQuestionIds: ['seed-sys-cache-inv'],
+      isCompleted: false,
+    };
+
+    it('marks a probe as a follow-up, so the marker survives a reload', () => {
+      expect(toRoomView({ ...session, state }).prompt?.isFollowUp).toBe(true);
+    });
+
+    it('does not mark a fresh question as a follow-up', () => {
+      expect(
+        toRoomView({ ...session, state: { ...state, phase: 'ASKING' } }).prompt
+          ?.isFollowUp,
+      ).toBe(false);
+    });
+
+    it('falls back to not-a-follow-up when state is absent or corrupt', () => {
+      expect(
+        toRoomView({ ...session, state: undefined }).prompt?.isFollowUp,
+      ).toBe(false);
+      expect(
+        toRoomView({ ...session, state: { phase: 'NONSENSE' } }).prompt
+          ?.isFollowUp,
+      ).toBe(false);
+    });
+
+    it('reads the phase without letting the counts behind it escape', () => {
+      // The projection now receives the object carrying probesCount and
+      // turnCount. A boolean may come out of it; the numbers may not.
+      const serialised = JSON.stringify(toRoomView({ ...session, state }));
+
+      expect(serialised).toContain('isFollowUp');
+      for (const forbidden of [
+        'probesCount',
+        'turnCount',
+        'questionIndex',
+        'turnCap',
+        'probeBudget',
+        'difficulty',
+        'askedQuestionIds',
+      ]) {
+        expect(serialised).not.toContain(forbidden);
+      }
+    });
   });
 
   it('reads a completed session as complete and a dead one as expired', () => {

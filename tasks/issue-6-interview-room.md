@@ -276,11 +276,11 @@ One component tree, not 12. Derive the view from real state rather than a
 | provider-unavailable / quota-exhausted / unusable-response | 503 / 429 / 502 from the route |
 | expired | session not `ACTIVE` and not cleanly completed |
 
-- [ ] **Practice is a modifier, not a state.** The export renders it as a separate
+- [x] **Practice is a modifier, not a state.** The export renders it as a separate
       `view`, but a practice session can also be answering, waiting, probing or
       failing. Model it as a flag on the room, or practice breaks the moment the
       user types
-- [ ] Same for the failure states: they are a banner over a room that still has a
+- [x] Same for the failure states: they are a banner over a room that still has a
       question and a saved answer, not replacement screens
 
 ### G4 — Components to build · large
@@ -662,12 +662,58 @@ pnpm build       compiles; /interview/[id] listed as dynamic
 Still no browser verification — that remains §6, and G3/G4 have to land before
 there is a room worth looking at.
 
+### §4 G3 — State model (complete)
+
+`useRoom` (`src/app/interview/[id]/use-room.ts`) is the model: one state object
+derived from the `RoomView` plus local UI state, with the twelve export views
+falling out of it rather than being enumerated.
+
+**The reload limitation from G2 is closed, and closed the right way.** B4
+withheld `state` entirely, so the room could not tell `ASKING` from `PROBING`
+after a refresh and the follow-up marker would not survive one. `toRoomView` now
+reads the persisted state and emits **`prompt.isFollowUp`, a boolean** — never
+the `probesCount` it derives from. The distinction is the whole point:
+`probesCount` would tell the user how many probes a question has left and
+`turnCount` how far through the session they are, both forbidden by G1, whereas
+"this is a follow-up" carries no pace information the question in front of them
+does not already carry.
+
+This handed the projection the object holding `probesCount`, `turnCount`,
+`questionIndex` and `askedQuestionIds`, so a test asserts the boolean comes out
+and none of those do. That test is the reason the change is safe rather than
+merely plausible.
+
+**Practice is a modifier.** It sits alongside `phase`, not inside it, so a
+practice session stays marked while answering, waiting, probing or failing.
+Asserted by driving a practice room through typing and submission and checking
+the flag survives both — the export's separate `practice` view would have broken
+the moment the user typed.
+
+**Failures are banners, not screens.** `failTurn` returns the room to
+`answering` with the prompt intact and the draft untouched. A loop over 503, 429
+and 502 asserts the typed answer survives all three, since losing it is the
+failure that would actually make the user close the tab. Only `quota-exhausted`
+is non-retryable, matching what the backend does with each status.
+
+**Not wired into `Room` yet, deliberately.** Consuming the model means rendering
+prompt, composer, banner and transcript — that is G4's component surface, and
+inventing it here would have pre-empted it. The model is tested on its own terms
+and G4 consumes it.
+
+```
+pnpm test        16 files, 170 passed (was 155)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+pnpm build       compiles
+```
+
 ### Discovered limitations
 
 - `endInterviewSession` records `answerCount` but nothing defines "substantive".
   Three one-word replies satisfy it, which ADR 0010 explicitly flags as a
   problem. The definition belongs with the Evaluator that consumes it.
-- The GET payload now omits `state` entirely, so a room resuming mid-interview
-  cannot tell `ASKING` from `PROBING` — it only knows the latest prompt. If the
-  follow-up marker must survive a reload, the phase needs to reach the client in
-  a form that does not carry counts (a boolean, not `probesCount`).
+- ~~The GET payload omits `state`, so a room resuming mid-interview cannot tell
+  `ASKING` from `PROBING`.~~ **Resolved in G3:** `toRoomView` derives
+  `prompt.isFollowUp` server-side and emits the boolean, never the
+  `probesCount` behind it.
