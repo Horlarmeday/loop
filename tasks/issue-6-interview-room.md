@@ -1235,3 +1235,70 @@ this, not to the room.
   single-user operation — the session id comes from a server-rendered page that
   already enforced ownership — so they are left rather than given copy that
   cannot be exercised.
+
+## Review fixes — fourth pre-merge code review
+
+One finding: `answerCount` was written on only one of the five terminal paths.
+
+`endInterviewSession` computed the substantive-answer count and merged it into
+the persisted state. The four other endings did not — turn-cap completion,
+questions-exhausted completion, the completion detected after an interviewer turn
+(`isNowCompleted`), and the FAILED path on an unrecognised fault.
+
+This is a data defect rather than an inconsistency. `machine.ts` carries
+`answerCount` in the state schema *specifically* because Zod strips unknown keys,
+with the note that written-but-absent it "round-trips to undefined and the
+Evaluator's threshold never fires ([[adr-0010]])". ADR-0010 §1 sets that threshold
+at **at least 3 substantive answers** for any abandoned session. The FAILED path
+is the one that matters most: `FAILED` + `endedAt` is exactly the abandoned shape
+the ADR-0008 cron sweeps, and `TerminalState` already tells the user *"If you
+answered enough, it may still be evaluated as partial."* A session that died after
+eight good answers persisted `answerCount: undefined`, so the sweeper would see no
+evidence of substantive answers and skip a session that clears the bar easily.
+
+Nothing observes this today — the Evaluator is not built — so it is latent. It was
+worth fixing before more rows accumulate because a row written without the count
+cannot be repaired from `state` alone; it would need a re-count against its
+`Message` rows.
+
+**The fix.** A `countAnswers(messages, pending)` helper, used by all five terminal
+writes. The three advance-path writes pass `pending: 1`: each persists one new
+USER message in the *same* transaction, so that answer is not yet in the loaded
+`session.messages`. `endInterviewSession` passes 0 — its answer is already stored.
+
+The `isNowCompleted` write stamps the count **only** when it actually ends the
+session. Stamping unconditionally would leave a stale count on a still-running
+session, which a later read would take as final.
+
+### Testing evidence
+
+Three tests added to `service.test.ts`, covering the cap-reached write, the FAILED
+write, and the still-running case. The third pins a *negative* —
+`not.toHaveProperty('answerCount')` — so a future change cannot start stamping
+live sessions unnoticed.
+
+The fix was reverted and the tests confirmed red: against the pre-fix service,
+**2 failed, 1 passed** — the cap-reached and FAILED assertions both fail with
+`answerCount` absent from the persisted state, while the still-running test passes
+in both directions, as it should.
+
+```
+pnpm test        19 files, 232 passed (was 229)
+npx tsc --noEmit clean
+pnpm lint        clean
+```
+
+### Discovered limitations
+
+- **Rows already written are not backfilled.** Any session persisted before this
+  fix carries `answerCount: undefined` and cannot be repaired from `state` alone.
+  No backfill script was written: recorded real interviews sit at n=0, so there is
+  nothing to repair. If that changes before the Evaluator ships, the count is
+  recoverable by counting `Message` rows with `role = 'USER'` per session.
+- **The threshold itself is still unimplemented.** This only guarantees the
+  evidence is recorded; applying ADR-0010's "at least 3" remains the Evaluator's
+  job, and nothing yet reads `answerCount` back.
+- **`countAnswers` counts messages, not substance.** ADR-0010 §"Consequences"
+  already flags that the threshold "is trivially met by three one-word replies".
+  The count is deliberately mechanical here — judging substance is the Evaluator's
+  to do, not the write path's.

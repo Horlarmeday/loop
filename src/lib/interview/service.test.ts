@@ -397,6 +397,69 @@ describe('advanceInterviewSession', () => {
     ],
   };
 
+  describe('answerCount on terminal writes', () => {
+    // The Evaluator's partial threshold reads this off state ([[adr-0010]]).
+    // Absent, a session with ample evidence looks like one with none.
+    function persistedState() {
+      const call = sessionUpdateMock.mock.calls.at(-1)?.[0];
+      return call?.data?.state;
+    }
+
+    it('stamps the count when the turn cap ends the interview', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        ...activeSessionWithState,
+        // turnCount 6 of turnCap 8: answering leaves no room for another turn.
+        state: { ...activeSessionWithState.state, turnCount: 6 },
+      });
+
+      const result = await advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: 'Request coalescing on the hot key.',
+      });
+
+      expect(result.isCompleted).toBe(true);
+      expect(generateMock).not.toHaveBeenCalled();
+      // One stored ASSISTANT message, plus the answer written in this same
+      // transaction, which is not yet in the loaded messages.
+      expect(persistedState()).toMatchObject({ answerCount: 1 });
+    });
+
+    it('stamps the count when the session dies mid-turn', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+      generateMock.mockRejectedValueOnce(new Error('unrecognised fault'));
+
+      await expect(
+        advanceInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+          content: 'Write-through with a short TTL.',
+        }),
+      ).rejects.toThrow(/unrecognised fault/);
+
+      const state = persistedState();
+      expect(state).toMatchObject({ answerCount: 1 });
+    });
+
+    it('leaves a still-running session unstamped', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+      generateMock.mockResolvedValueOnce({
+        text: 'What breaks during a stampede?',
+        usage: { tokensIn: 80, tokensOut: 25 },
+      });
+
+      const result = await advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: 'Write-through with a short TTL.',
+      });
+
+      // A stale count on a live session would be read back as final.
+      expect(result.isCompleted).toBe(false);
+      expect(persistedState()).not.toHaveProperty('answerCount');
+    });
+  });
+
   it('records candidate answer, steps machine to PROBING, calls model for probe, and accumulates spend', async () => {
     sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
     generateMock.mockResolvedValueOnce({

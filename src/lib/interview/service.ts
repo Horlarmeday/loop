@@ -301,7 +301,10 @@ export async function advanceInterviewSession(opts: {
         data: {
           status: 'COMPLETED',
           endedAt: new Date(),
-          state: state as object,
+          state: {
+            ...state,
+            answerCount: countAnswers(session.messages, 1),
+          } as object,
         },
       }),
     ]);
@@ -348,7 +351,10 @@ export async function advanceInterviewSession(opts: {
           data: {
             status: 'COMPLETED',
             endedAt: new Date(),
-            state: state as object,
+            state: {
+              ...state,
+              answerCount: countAnswers(session.messages, 1),
+            } as object,
           },
         }),
       ]);
@@ -442,7 +448,12 @@ export async function advanceInterviewSession(opts: {
             tokensIn: { increment: tokensIn },
             tokensOut: { increment: tokensOut },
             costUsd: { increment: cost },
-            state: state as object,
+            // ! answerCount only on the write that actually ends the session:
+            // ! stamping a running session would leave a stale count behind
+            // ! whenever the interview continues past this turn.
+            state: (isNowCompleted
+              ? { ...state, answerCount: countAnswers(session.messages, 1) }
+              : state) as object,
             ...(isNowCompleted
               ? { status: 'COMPLETED', endedAt: new Date() }
               : {}),
@@ -511,7 +522,13 @@ export async function advanceInterviewSession(opts: {
           data: {
             status: 'FAILED',
             endedAt: new Date(),
-            state: state as object,
+            // ! The path that needs this most: a session that died mid-turn is
+            // ! exactly the abandoned shape the sweeper evaluates as partial,
+            // ! and the room already promises the user as much.
+            state: {
+              ...state,
+              answerCount: countAnswers(session.messages, 1),
+            } as object,
           },
         }),
       ])
@@ -571,7 +588,7 @@ export async function endInterviewSession(opts: {
     });
 
   const state = next(currentState, { type: 'FINISH', reason: 'MANUAL_END' });
-  const answerCount = session.messages.filter((m) => m.role === 'USER').length;
+  const answerCount = countAnswers(session.messages);
 
   let updated;
   try {
@@ -598,6 +615,18 @@ export async function endInterviewSession(opts: {
   }
 
   return { session: updated, state, answerCount };
+}
+
+// ! Every terminal write carries this, not just the manual end. Absent, it
+// ! round-trips to undefined and the Evaluator's partial threshold never fires
+// ! ([[adr-0010]]) — so a session that died after eight good answers looks like
+// ! one with no evidence at all. `pending` covers the answer being persisted in
+// ! the same transaction, which is not yet in the loaded messages.
+function countAnswers(
+  messages: Array<{ role: string }>,
+  pending: number = 0,
+): number {
+  return messages.filter((m) => m.role === 'USER').length + pending;
 }
 
 // ! Narrowed structurally rather than with instanceof: the tests mock @/lib/db
