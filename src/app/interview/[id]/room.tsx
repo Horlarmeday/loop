@@ -22,6 +22,8 @@ export interface RoomProps {
   onSubmit?: (answer: string) => TurnView | Promise<TurnView>;
   /** Rejects if the session could not be ended; the room stays live. */
   onEnd?: () => void | Promise<void>;
+  /** The way out of a finished interview. Absent leaves the ending a dead end. */
+  onLeave?: () => void;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface RoomProps {
  * ! the attribute matched nothing and the room rendered light on a light-mode
  * ! machine, which no jsdom test could see.
  */
-export function Room({ view, onSubmit, onEnd }: RoomProps) {
+export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
   const room = useRoom(view);
   const { state, toggleTranscript, setEndDialogOpen } = room;
 
@@ -149,7 +151,11 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
             : 'items-start'
         }`}
       >
-        <Stage room={room} onRetry={() => submitTurn(state.draft)} />
+        <Stage
+          room={room}
+          onRetry={() => submitTurn(state.draft)}
+          onLeave={onLeave}
+        />
       </main>
 
       {/* ! The composer survives a failure. Unmounting it froze the answer the
@@ -214,9 +220,11 @@ function announcement(state: ReturnType<typeof useRoom>['state']): string {
 function Stage({
   room,
   onRetry,
+  onLeave,
 }: {
   room: ReturnType<typeof useRoom>;
   onRetry: () => void;
+  onLeave?: () => void;
 }) {
   const { state } = room;
 
@@ -225,7 +233,7 @@ function Stage({
     state.phase === 'failed' ||
     state.phase === 'expired'
   ) {
-    return <TerminalState phase={state.phase} />;
+    return <TerminalState phase={state.phase} onLeave={onLeave} />;
   }
 
   if (state.phase === 'waiting') {

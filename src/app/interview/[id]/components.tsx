@@ -394,6 +394,15 @@ export function TerminalState({
       <div className="mt-8 flex justify-center">
         <Activity />
       </div>
+      {/* ! Below the indicator, not instead of it: the report really is still
+          ! being prepared, and the exit is offered without claiming it is done. */}
+      {onLeave ? (
+        <div className="mt-7 flex justify-center">
+          <Button variant="primary" onClick={onLeave}>
+            Return to Loop
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
