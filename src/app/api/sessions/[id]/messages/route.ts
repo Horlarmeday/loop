@@ -1,11 +1,13 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUser } from '@/lib/auth';
+import { enqueueReportJob, processReportJob } from '@/lib/evaluator';
 import { advanceInterviewSession, StateMachineError } from '@/lib/interview';
 import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
 import { SessionError } from '@/lib/session';
 
 export const runtime = 'nodejs';
+export const maxDuration = 300;
 
 const answerBodySchema = z.object({
   content: z.string().trim().min(1, 'Content is required'),
@@ -48,6 +50,30 @@ export async function POST(
       signal: request.signal,
     });
 
+    let reportJobId: string | null = null;
+    if (result.isCompleted) {
+      const job = await enqueueReportJob(id, user.id);
+      reportJobId = job.id;
+
+      const triggerBackgroundJob = async () => {
+        try {
+          await processReportJob(job.id);
+        } catch (jobErr) {
+          console.error(
+            `Failed background report job processing for session ${id}`,
+            jobErr,
+          );
+        }
+      };
+
+      try {
+        after(triggerBackgroundJob);
+      } catch {
+        // In unit test harnesses outside Next.js request context, trigger asynchronously
+        void triggerBackgroundJob();
+      }
+    }
+
     return NextResponse.json(
       {
         messageId: result.userMessage.id,
@@ -57,6 +83,7 @@ export async function POST(
         createdAt: result.userMessage.createdAt,
         phase: result.state.phase,
         isCompleted: result.isCompleted,
+        reportJobId,
         tokensIn: result.session.tokensIn,
         tokensOut: result.session.tokensOut,
         costUsd: result.session.costUsd,

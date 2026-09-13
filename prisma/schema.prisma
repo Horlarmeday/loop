@@ -31,6 +31,8 @@ model User {
   updatedAt DateTime  @updatedAt
   sessions  Session[]
   messages  Message[]
+  reports   Report[]
+  reportJobs ReportJob[]
 }
 
 model Session {
@@ -50,6 +52,8 @@ model Session {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   messages  Message[]
+  report    Report?
+  reportJob ReportJob?
 
   @@index([userId, startedAt])
 }
@@ -96,6 +100,53 @@ model Concept {
   messages   Message[]
 
   @@index([topicId])
+}
+
+enum ReportJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model ReportJob {
+  id        String          @id @default(cuid())
+  sessionId String          @unique
+  session   Session         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    ReportJobStatus @default(PENDING)
+  attempts  Int             @default(0)
+  lastError String?
+  lockedAt  DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Report {
+  id              String   @id @default(cuid())
+  sessionId       String   @unique
+  session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overall         Int
+  dimensions      Json
+  strengths       Json
+  gaps            Json
+  modelAnswer     String
+  partial         Boolean  @default(false)
+  feedbackVerdict Boolean?
+  feedbackNote    String?
+  tokensIn        Int      @default(0)
+  tokensOut       Int      @default(0)
+  costUsd         Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 
