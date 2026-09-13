@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect } from 'react';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
+import { lengthLabel, styleLabel, topicLabel } from '@/lib/session/labels';
 import {
   Composer,
   EndSessionDialog,
@@ -14,27 +15,6 @@ import {
 } from './components';
 import { SessionOver, TurnFailed } from './live-room';
 import { toFailure, useRoom } from './use-room';
-
-const STYLE_LABELS: Record<string, string> = {
-  startup: 'Startup',
-  'big tech': 'Big tech',
-  tough: 'Tough',
-};
-
-const LENGTH_LABELS: Record<string, string> = {
-  quick: 'Quick',
-  standard: 'Standard',
-  deep: 'Deep',
-};
-
-const TOPIC_LABELS: Record<string, string> = {
-  'system-design': 'System design',
-  'frontend-internals': 'Frontend internals',
-  'backend-rest-apis': 'Backend & REST APIs',
-  nodejs: 'Node.js',
-  postgres: 'Postgres',
-  behavioral: 'Behavioural',
-};
 
 export interface RoomProps {
   view: RoomView;
@@ -299,9 +279,9 @@ function Stage({
  */
 export function SessionContext({ view }: { view: RoomView }) {
   const parts = [
-    TOPIC_LABELS[view.context.topic] ?? view.context.topic,
-    STYLE_LABELS[view.context.style] ?? view.context.style,
-    LENGTH_LABELS[view.context.length] ?? view.context.length,
+    topicLabel(view.context.topic),
+    styleLabel(view.context.style),
+    lengthLabel(view.context.length),
   ];
 
   return (

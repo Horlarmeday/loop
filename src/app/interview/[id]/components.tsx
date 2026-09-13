@@ -1,9 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { Banner } from '@/components/ui/banner';
 import { Button, Shortcut } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/field';
+import { PracticeMarker } from '@/components/ui/practice-marker';
 import type { RoomTurn } from '@/lib/interview/session-view';
 import type { FailureKind, RoomFailure, RoomPhase } from './use-room';
 
@@ -39,27 +41,6 @@ export function RoomHeader({
         <Button onClick={onEnd}>End</Button>
       </nav>
     </header>
-  );
-}
-
-/**
- * Persistent, quiet, never a badge and never a warning — the user must not
- * forget mid-session that this one is excluded from the verdict ([[adr-0009]]).
- */
-export function PracticeMarker() {
-  return (
-    <div className="grid gap-px">
-      <span className="text-text-secondary flex items-center gap-2 font-mono text-[10px] leading-4 font-semibold tracking-wide uppercase">
-        <span
-          aria-hidden="true"
-          className="border-border-strong block size-2 rounded-full border bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--graphite-unmeasured)_2px_3px)]"
-        />
-        Practice
-      </span>
-      <small className="text-text-tertiary text-[10px]">
-        Excluded from Readiness Verdict
-      </small>
-    </div>
   );
 }
 
@@ -312,40 +293,26 @@ export function FailureBanner({
   const copy = FAILURE_COPY[failure.kind];
 
   return (
-    <div className="grid gap-4">
-      <div
-        role="alert"
-        className="flex items-start gap-3 border-y border-[color-mix(in_srgb,var(--graphite-danger)_45%,var(--graphite-border-default))] py-3.5"
-      >
-        <span
-          aria-hidden="true"
-          className="border-danger text-danger mt-[3px] grid size-[18px] flex-none place-items-center border font-mono text-[10px] leading-none font-bold"
-        >
-          !
-        </span>
-        <div>
-          <strong className="text-danger block text-sm">{copy.title}</strong>
-          <span className="text-text-secondary mt-[3px] block text-sm">
-            {copy.detail}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {failure.retryable ? (
-          <Button variant="primary" onClick={onRetry}>
-            Retry
+    <Banner
+      title={copy.title}
+      detail={copy.detail}
+      actions={
+        <>
+          {failure.retryable ? (
+            <Button variant="primary" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : (
+            <Button variant="secondary" disabled>
+              Retry later
+            </Button>
+          )}
+          <Button variant="danger" onClick={onEnd}>
+            End session
           </Button>
-        ) : (
-          <Button variant="secondary" disabled>
-            Retry later
-          </Button>
-        )}
-        <Button variant="danger" onClick={onEnd}>
-          End session
-        </Button>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }
 
