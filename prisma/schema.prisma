@@ -33,6 +33,7 @@ model User {
   messages  Message[]
   reports   Report[]
   reportJobs ReportJob[]
+  proficiencies UserConceptProficiency[]
 }
 
 model Session {
@@ -98,6 +99,7 @@ model Concept {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   messages   Message[]
+  proficiencies UserConceptProficiency[]
 
   @@index([topicId])
 }
@@ -147,6 +149,26 @@ model Report {
   updatedAt       DateTime @updatedAt
 
   @@index([userId, createdAt])
+}
+
+model UserConceptProficiency {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conceptId    String
+  concept      Concept  @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  score        Float    @default(50.0)
+  assessed     Boolean  @default(false)
+  reps         Int      @default(0)
+  easeFactor   Float    @default(2.5)
+  intervalDays Int      @default(0)
+  nextReviewAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, conceptId])
+  @@index([userId, assessed])
+  @@index([conceptId])
 }
 
 

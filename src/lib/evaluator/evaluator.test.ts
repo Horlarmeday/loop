@@ -6,6 +6,8 @@ const sessionUpdateMock = vi.fn();
 const reportFindUniqueMock = vi.fn();
 const reportCreateMock = vi.fn();
 const reportJobUpsertMock = vi.fn();
+const userConceptProficiencyFindManyMock = vi.fn();
+const userConceptProficiencyUpsertMock = vi.fn();
 const transactionMock = vi.fn();
 const getConceptsByTopicMock = vi.fn();
 
@@ -22,6 +24,10 @@ vi.mock('@/lib/db', () => ({
     reportJob: {
       upsert: reportJobUpsertMock,
     },
+    userConceptProficiency: {
+      findMany: userConceptProficiencyFindManyMock,
+      upsert: userConceptProficiencyUpsertMock,
+    },
     $transaction: transactionMock,
   },
 }));
@@ -34,7 +40,11 @@ const { evaluateSession } = await import('./evaluator');
 
 describe('Evaluator Service (Tier-1)', () => {
   const mockConcepts = [
-    { id: 'cache-invalidation', title: 'Cache Invalidation', summary: 'TTL and invalidation' },
+    {
+      id: 'cache-invalidation',
+      title: 'Cache Invalidation',
+      summary: 'TTL and invalidation',
+    },
     { id: 'db-indexing', title: 'DB Indexing', summary: 'B-tree vs Hash' },
   ];
 
@@ -66,16 +76,25 @@ describe('Evaluator Service (Tier-1)', () => {
       communication: 9,
     },
     strengths: [
-      { conceptId: 'cache-invalidation', note: 'Accurately articulated write-through cache' },
+      {
+        conceptId: 'cache-invalidation',
+        note: 'Accurately articulated write-through cache',
+      },
     ],
     gaps: [
-      { conceptId: 'db-indexing', severity: 'medium', note: 'Did not address write degradation' },
+      {
+        conceptId: 'db-indexing',
+        severity: 'medium',
+        note: 'Did not address write degradation',
+      },
     ],
     modelAnswer: 'A senior answer begins with consistency tradeoffs...',
     overall: 8,
   });
 
-  function createMockModel(responses: { text: string; tokensIn?: number; tokensOut?: number }[]): LanguageModel {
+  function createMockModel(
+    responses: { text: string; tokensIn?: number; tokensOut?: number }[],
+  ): LanguageModel {
     let callIndex = 0;
     return {
       provider: 'anthropic',
@@ -102,14 +121,35 @@ describe('Evaluator Service (Tier-1)', () => {
     reportFindUniqueMock.mockResolvedValue(null);
     sessionFindUniqueMock.mockResolvedValue(mockSession);
     getConceptsByTopicMock.mockResolvedValue(mockConcepts);
-    transactionMock.mockImplementation(async (ops: unknown[]) => Promise.all(ops));
-    reportCreateMock.mockImplementation(async ({ data }: { data: unknown }) => ({ id: 'rep-1', ...data as object }));
-    reportJobUpsertMock.mockImplementation(async ({ create }: { create: unknown }) => ({ id: 'job-1', ...create as object }));
+    transactionMock.mockImplementation(async (ops: unknown[]) =>
+      Promise.all(ops),
+    );
+    reportCreateMock.mockImplementation(
+      async ({ data }: { data: unknown }) => ({
+        id: 'rep-1',
+        ...(data as object),
+      }),
+    );
+    reportJobUpsertMock.mockImplementation(
+      async ({ create }: { create: unknown }) => ({
+        id: 'job-1',
+        ...(create as object),
+      }),
+    );
+    userConceptProficiencyFindManyMock.mockResolvedValue([]);
+    userConceptProficiencyUpsertMock.mockImplementation(
+      async ({ create }: { create: unknown }) => ({
+        id: 'prof-1',
+        ...(create as object),
+      }),
+    );
     sessionUpdateMock.mockResolvedValue({ id: 'sess-123' });
   });
 
   it('evaluates a completed session on the first pass and persists report', async () => {
-    const mockModel = createMockModel([{ text: validReportJson, tokensIn: 1000, tokensOut: 300 }]);
+    const mockModel = createMockModel([
+      { text: validReportJson, tokensIn: 1000, tokensOut: 300 },
+    ]);
 
     const result = await evaluateSession({
       sessionId: 'sess-123',
@@ -149,6 +189,37 @@ describe('Evaluator Service (Tier-1)', () => {
         data: expect.objectContaining({
           tokensIn: { increment: 1000 },
           tokensOut: { increment: 300 },
+        }),
+      }),
+    );
+
+    // Verify proficiency write-through for strength (50 -> 60) and gap (50 -> 45)
+    expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId_conceptId: {
+            userId: 'user-456',
+            conceptId: 'cache-invalidation',
+          },
+        },
+        create: expect.objectContaining({
+          userId: 'user-456',
+          conceptId: 'cache-invalidation',
+          score: 60,
+          assessed: true,
+        }),
+      }),
+    );
+    expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId_conceptId: { userId: 'user-456', conceptId: 'db-indexing' },
+        },
+        create: expect.objectContaining({
+          userId: 'user-456',
+          conceptId: 'db-indexing',
+          score: 45,
+          assessed: true,
         }),
       }),
     );
@@ -267,7 +338,9 @@ describe('Evaluator Service (Tier-1)', () => {
 
     // Structured warning logged
     expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Dropping hallucinated conceptId in strengths: "caching-strategies"'),
+      expect.stringContaining(
+        'Dropping hallucinated conceptId in strengths: "caching-strategies"',
+      ),
     );
 
     // Valid report was still persisted
@@ -305,6 +378,7 @@ describe('Evaluator Service (Tier-1)', () => {
     expect(result.report.overall).toBe(9);
     expect(mockModel.generate).not.toHaveBeenCalled();
     expect(reportCreateMock).not.toHaveBeenCalled();
+    expect(userConceptProficiencyUpsertMock).not.toHaveBeenCalled();
   });
 
   it('throws when session transcript is empty', async () => {

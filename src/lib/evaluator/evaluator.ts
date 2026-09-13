@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { getModel } from '@/lib/model';
 import { calculateCostUsd } from '@/lib/model/pricing';
 import type { ChatMessage, LanguageModel } from '@/lib/model/types';
+import { buildProficiencyUpserts } from '@/lib/proficiency';
 import { parseSessionConfig, SessionError } from '@/lib/session';
 import { assembleEvaluatorPrompt, assembleRetryMessage } from './prompt';
 import {
@@ -44,8 +45,10 @@ export async function evaluateSession(
   if (existingReport) {
     return {
       report: {
-        dimensions: existingReport.dimensions as unknown as ReportData['dimensions'],
-        strengths: existingReport.strengths as unknown as ReportData['strengths'],
+        dimensions:
+          existingReport.dimensions as unknown as ReportData['dimensions'],
+        strengths:
+          existingReport.strengths as unknown as ReportData['strengths'],
         gaps: existingReport.gaps as unknown as ReportData['gaps'],
         modelAnswer: existingReport.modelAnswer,
         overall: existingReport.overall,
@@ -69,7 +72,10 @@ export async function evaluateSession(
   });
 
   if (!session) {
-    throw new SessionError('NOT_FOUND', `Session '${opts.sessionId}' not found`);
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
   }
 
   if (session.messages.length === 0) {
@@ -199,6 +205,11 @@ export async function evaluateSession(
 
   const isPartial = session.status !== 'COMPLETED';
 
+  const proficiencyUpsertPromises = await buildProficiencyUpserts(prisma, {
+    userId: session.userId,
+    report: sanitizedResult.report,
+  });
+
   try {
     await prisma.$transaction([
       prisma.report.create({
@@ -239,6 +250,7 @@ export async function evaluateSession(
           costUsd: { increment: costUsd },
         },
       }),
+      ...proficiencyUpsertPromises,
     ]);
   } catch (saveErr) {
     const concurrentReport = await prisma.report.findUnique({
@@ -247,8 +259,10 @@ export async function evaluateSession(
     if (concurrentReport) {
       return {
         report: {
-          dimensions: concurrentReport.dimensions as unknown as ReportData['dimensions'],
-          strengths: concurrentReport.strengths as unknown as ReportData['strengths'],
+          dimensions:
+            concurrentReport.dimensions as unknown as ReportData['dimensions'],
+          strengths:
+            concurrentReport.strengths as unknown as ReportData['strengths'],
           gaps: concurrentReport.gaps as unknown as ReportData['gaps'],
           modelAnswer: concurrentReport.modelAnswer,
           overall: concurrentReport.overall,
