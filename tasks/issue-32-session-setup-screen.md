@@ -66,6 +66,23 @@ design system inside `designs/`.
 `frontend-internals`, `nodejs`, `postgres`. The form submits ids, never labels. A
 label posted as a topic is a 400.
 
+**D-6 — First run is built, not cut.** The doorway reads a session count
+server-side to gate the "No interviews yet." line (G6). This is the only reason the
+screen touches the database, and it is accepted deliberately.
+
+**D-7 — Failure copy mirrors the room's three kinds.** The room already
+distinguishes `provider-unavailable`, `quota-exhausted` and `unusable-response`,
+and disables Retry on the non-retryable one. The doorway reuses that distinction
+rather than inventing a second vocabulary for the same provider failures. A live
+Retry on an exhausted quota is a button guaranteed to fail, which is its own
+defect.
+
+**D-8 — A way out of the room is out of scope.** Nothing links back from
+`/interview/[id]` to the doorway. The room's End session path is the designed exit,
+the room shows almost nothing by decision ([[adr-0005]]), and #11 owns the landing
+surface. Adding navigation chrome to a room that has already been built, judged and
+merged would re-open issue #6's HITL verdict for no gain here. Browser back works.
+
 ---
 
 ## 2. Defects in the export — fix before extraction
@@ -246,6 +263,21 @@ idle ──submit──▶ starting ──ok────▶ router.push('/interv
 - [ ] **Never echo raw error text** (Pass 3 §6d, and the repo convention). The route
       already returns distinct shapes for 400 / 429 / 503 / 502 / 500 — map them to
       calm copy here, do not render `error` from the body
+- [ ] Map status to the room's three kinds (D-7), reusing its vocabulary:
+
+      | status          | kind                   | Retry            |
+      | --------------- | ---------------------- | ---------------- |
+      | 503             | `provider-unavailable` | live             |
+      | 429             | `quota-exhausted`      | disabled         |
+      | 502             | `unusable-response`    | live             |
+      | 500 / network   | `provider-unavailable` | live             |
+
+- [ ] Honour `Retry-After` on 429 if present — the route already sets the header
+- [ ] **400 is a bug, not a user condition.** With a fixed option set and
+      ids-as-contract (D-5), a rejected config means the form posted something the
+      `.strict()` schema refuses — my defect, not something the user can act on. It
+      must not get reassuring "try again" copy that normalises it. Render the
+      generic failure, and make it loud in development rather than silent
 - [ ] Guard double-submit: `starting` disables the action, and a second submit
       while in flight is a no-op
 - [ ] Compose the request with an abort on unmount so a resolved fetch cannot
@@ -267,13 +299,18 @@ Carried requirements from Pass 3 §7, and a defect Pass 2 actually shipped.
 
 ### G6 — First run · small
 
+Built, per D-6.
+
 - [ ] "No interviews yet." rendered when the user has no sessions
-- [ ] Read the count server-side; do not add a client fetch for it
+- [ ] Read the count server-side in the existing page render; do not add a client
+      fetch, and do not add a route handler for it
+- [ ] Existence check, not a tally — `count` with `take: 1`, or `findFirst`
+      selecting `id`. The number must never reach the client: a session count is
+      adjacent to the performance information §5 forbids
 - [ ] It must not feel broken, and must not compensate with encouragement
       (Pass 3 §6e)
-- [ ] If the count query is more work than it looks, **say so and cut it** rather
-      than faking the state — a delivered state with no producer is a backend task
-      (`DESIGN-WORKFLOW.md` step 4)
+- [ ] Server-rendered, so it costs no client state and cannot flash the wrong
+      variant on load
 
 ---
 
@@ -358,6 +395,8 @@ Verify continuously rather than at the end — issue #6's G1 governing constrain
 ## 9. Out of scope
 
 - The dashboard (#11). If it ships, its primary action points here
+- **A way out of the room back to the doorway** (D-8). The room's End session path
+  is the designed exit; #11 owns the landing surface
 - Topic selection driven by proficiency (#10, #16)
 - Resuming an existing session (#14)
 - Voice
@@ -368,5 +407,107 @@ Verify continuously rather than at the end — issue #6's G1 governing constrain
 
 ## Review
 
-_Written as work lands: decisions, deviations, testing evidence, discovered
-limitations._
+### §2 — Export defects (complete)
+
+**X1 fixed.** The stray `+` at line 188 is removed. It was invalidating the whole
+`.screen-main` selector, so the grid, centring and responsive padding were being
+dropped by the CSS parser — the screen's main layout block did nothing. Verified
+by `grep -c '^+'` returning 0 and the selector parsing at both line 188 and 324.
+
+**X2 recorded, not restructured.** Lines 20–72 redeclare the palette inline,
+exactly what Pass 3 §8 forbade. Values match `globals.css`, so it is a discipline
+defect rather than a colour one. Enforced at extraction instead: no hex from the
+export reached `src/` — the screen consumes `bg-background-base`,
+`text-text-secondary`, `border-border-default`, `bg-accent-subtle` and friends.
+
+**X3 recorded.** Five duplicated state blocks are correct proof-sheet shape. The
+shipped screen is one state-driven tree; `Phase` is a discriminated union and the
+markup appears once.
+
+**X4 recorded.** The prototype's `setTimeout(…, 900)` and
+`location.assign('designs/interview-room.html')` are discarded. `starting` is
+entered when the request starts and left when it settles, so its duration is the
+request's duration.
+
+**X5 fixed, and it justified D-3.** The export said "Excluded from **the**
+Readiness Verdict"; the room's shipped marker said "Excluded from Readiness
+Verdict". Two copies of one claim had already drifted before a second consumer
+existed. Now one exported `PRACTICE_COST`.
+
+### §3 — Shared inventory (complete)
+
+`src/lib/session/labels.ts`, `src/components/ui/practice-marker.tsx`,
+`src/components/ui/banner.tsx`. Committed separately (`9f61d08`) so the
+behaviour-preserving lift stays reviewable apart from the new screen.
+
+**Deviation from the plan, agreed with the user.** S1 was to make a missing label
+fail `tsc`. That is not reachable: `SEED_TOPIC_IDS` is typed `[string, ...string[]]`
+because it is built from a runtime `Set`, so it carries no literals to key a
+`Record` on. Recovering the guarantee would mean narrowing `topicId` in
+`questions.ts` — the source of truth for two zod schemas — in service of a UI
+label map. Chosen instead: a hand-written literal tuple in `labels.ts`, plus
+`labels.test.ts` asserting it and `SEED_TOPIC_IDS` are the same set. A seeded
+topic with no label now fails a **test** rather than a compile, one step weaker
+than planned, with no risk to merged schema code.
+
+**Acceptance bar held.** Room tests pass with exactly one edit: the X5 copy string
+in `room.test.tsx`. That is a deliberate copy change, not a behaviour change, and
+it is the only line of room test code touched. `components.tsx` shrank 75 lines.
+
+### §4 — The screen (complete, pending browser verification)
+
+`src/app/page.tsx` is a server component doing the G6 existence check;
+`src/app/start-interview.tsx` owns the form and the network.
+
+- **Harness deleted** (D-1), 422 lines. `scripts/verify-persona.ts` never imported
+  it — the issue's premise was wrong, verified by reading its imports.
+- **Dark pinned** (D-2) with the `[data-theme]` scoping note carried from #6's X4.
+- **G6 is an existence check**, not a tally: `findFirst` selecting `id` on the
+  indexed `userId`. The count never reaches the client.
+- **400 deliberately absent** from the failure map (D-7), with the reasoning in a
+  `!` note at the call site.
+- **Reduced motion**: the spinner uses `motion-safe:`/`motion-reduce:` as the room
+  does. The first draft animated unconditionally, violating Pass 3 §7.
+
+### Testing evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm test` | 348 passed / 30 files (was 330 / 28 at baseline) |
+| `npx tsc --noEmit` | clean |
+| `pnpm lint` | exit 0 |
+| `pnpm build` | compiled; `/` emitted as a dynamic server route |
+| Doorway tests | 13 passed |
+
+**The forbidden-content assertions were proved to bite**, not assumed. Injecting
+`Difficulty: 3` into the orientation copy turned exactly the two rendering tests
+red with `expected … not to match /\bdifficulty\b/i`; the file was then restored
+and re-verified at 0 occurrences and 13/13 green. A screen-content assertion that
+has never failed is not evidence.
+
+### Not yet verified — the honest gap
+
+**The browser pass (§6) has not run.** Node is v23.11.1 here; CLAUDE.md pins
+22.22.2 because Prisma 7 rejects 23.x, so a real session cannot be created in this
+environment. Outstanding, and none of it is visible to jsdom:
+
+- The dark pin being live rather than inert on a **light-mode machine** — this
+  exact attribute was inert in the room's first attempt (#6, X4)
+- Desktop and ~400px, both viewports
+- A real session created against real Postgres and Gemini, landing in the room
+- A forced failure reaching the banner with selections intact, then a real retry
+- Zero console errors, contrast measured on borderline surfaces
+
+### §7 — HITL judgement
+
+Not yet made. Requires the browser pass first.
+
+### Discovered limitations
+
+**The question bank is thin, and the doorway is what exposes it.** `SEED_QUESTIONS`
+holds ten questions across six topics, but `nodejs` and `behavioral` have exactly
+**one** each. `machine.ts:369` filters on `!askedQuestionIds.includes(q.id)`, so a
+Standard (16-turn) or Deep (26-turn) interview on either topic runs the bank dry
+quickly. The doorway offers all six as equals, and until now this was only
+reachable by hand-POSTing. Agreed with the user to raise as its own issue rather
+than paper over it here.
