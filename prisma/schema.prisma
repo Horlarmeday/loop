@@ -31,6 +31,9 @@ model User {
   updatedAt DateTime  @updatedAt
   sessions  Session[]
   messages  Message[]
+  reports   Report[]
+  reportJobs ReportJob[]
+  proficiencies UserConceptProficiency[]
 }
 
 model Session {
@@ -50,6 +53,8 @@ model Session {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   messages  Message[]
+  report    Report?
+  reportJob ReportJob?
 
   @@index([userId, startedAt])
 }
@@ -94,8 +99,76 @@ model Concept {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   messages   Message[]
+  proficiencies UserConceptProficiency[]
 
   @@index([topicId])
+}
+
+enum ReportJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model ReportJob {
+  id        String          @id @default(cuid())
+  sessionId String          @unique
+  session   Session         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    ReportJobStatus @default(PENDING)
+  attempts  Int             @default(0)
+  lastError String?
+  lockedAt  DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Report {
+  id              String   @id @default(cuid())
+  sessionId       String   @unique
+  session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overall         Int
+  dimensions      Json
+  strengths       Json
+  gaps            Json
+  modelAnswer     String
+  partial         Boolean  @default(false)
+  feedbackVerdict Boolean?
+  feedbackNote    String?
+  tokensIn        Int      @default(0)
+  tokensOut       Int      @default(0)
+  costUsd         Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+model UserConceptProficiency {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conceptId    String
+  concept      Concept  @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  score        Float    @default(50.0)
+  assessed     Boolean  @default(false)
+  reps         Int      @default(0)
+  easeFactor   Float    @default(2.5)
+  intervalDays Int      @default(0)
+  nextReviewAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, conceptId])
+  @@index([userId, assessed])
+  @@index([conceptId])
 }
 
 

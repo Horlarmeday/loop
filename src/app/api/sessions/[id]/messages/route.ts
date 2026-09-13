@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUser } from '@/lib/auth';
+import { enqueueReportJob, processReportJob } from '@/lib/evaluator';
 import {
   advanceInterviewSession,
   StateMachineError,
@@ -10,6 +11,7 @@ import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
 import { SessionError } from '@/lib/session';
 
 export const runtime = 'nodejs';
+export const maxDuration = 300;
 
 const answerBodySchema = z.object({
   content: z.string().trim().min(1, 'Content is required'),
@@ -52,9 +54,37 @@ export async function POST(
       signal: request.signal,
     });
 
+    if (result.isCompleted) {
+      const job = await enqueueReportJob(id, user.id);
+
+      const triggerBackgroundJob = async () => {
+        try {
+          await processReportJob(job.id);
+        } catch (jobErr) {
+          console.error(
+            `Failed background report job processing for session ${id}`,
+            jobErr,
+          );
+        }
+      };
+
+      try {
+        after(triggerBackgroundJob);
+      } catch {
+        // In unit test harnesses outside Next.js request context, trigger asynchronously
+        void triggerBackgroundJob();
+      }
+    }
+
     // ! Projected, never the raw result. This path shipped `phase` verbatim —
     // ! the value isFollowUp exists to reduce to a boolean — alongside running
     // ! token counts and cost, all of which the room must not show or infer.
+    //
+    // ! The report job id is deliberately not returned. Nothing reads it — the
+    // ! room only learns the interview is over and says the report is being
+    // ! prepared — and adding an unread field reopens the habit of returning the
+    // ! raw result, which is how the phase and the spend leaked in the first
+    // ! place. The job is still enqueued and processed above.
     return NextResponse.json(toTurnView(result), { status: 201 });
   } catch (error) {
     if (error instanceof SessionError) {
