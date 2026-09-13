@@ -809,6 +809,82 @@ describe('POST /api/sessions/[id]/messages', () => {
     expect(JSON.stringify(body)).not.toContain('SCORING');
   });
 
+  // The turn's writes commit inside advanceInterviewSession. Failing the request
+  // after that discards a turn the database accepted, and the room's retryable
+  // banner then invites the user to resubmit an answer that is already persisted.
+  it('still returns the completed turn when queueing the report fails', async () => {
+    advanceInterviewSessionMock.mockResolvedValueOnce({
+      session: { id: 'session-42', tokensIn: 200, tokensOut: 80, costUsd: 0.0 },
+      userMessage: {
+        id: 'msg-user-final',
+        role: 'USER',
+        content: 'Final answer.',
+        createdAt: new Date(),
+      },
+      interviewerMessage: null,
+      state: { phase: 'SCORING', turnCount: 8 },
+      isCompleted: true,
+    });
+    enqueueReportJobMock.mockRejectedValueOnce(new Error('unique violation'));
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'Final answer.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.isCompleted).toBe(true);
+    // Still the projection, not the raw result, on the failure path too.
+    expect(JSON.stringify(body)).not.toContain('SCORING');
+    expect(JSON.stringify(body)).not.toContain('turnCount');
+  });
+
+  it('queues nothing while the interview is still running', async () => {
+    advanceInterviewSessionMock.mockResolvedValueOnce({
+      session: { id: 'session-42', tokensIn: 200, tokensOut: 80, costUsd: 0.0 },
+      userMessage: {
+        id: 'msg-user-1',
+        role: 'USER',
+        content: 'An answer.',
+        createdAt: new Date(),
+      },
+      interviewerMessage: {
+        id: 'msg-int-1',
+        role: 'ASSISTANT',
+        content: 'And how would you invalidate it?',
+        conceptId: 'cache-invalidation',
+        tokensIn: 10,
+        tokensOut: 20,
+        createdAt: new Date(),
+      },
+      state: { phase: 'PROBING', turnCount: 3 },
+      isCompleted: false,
+    });
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    await postMessage(req, { params: Promise.resolve({ id: 'session-42' }) });
+
+    expect(enqueueReportJobMock).not.toHaveBeenCalled();
+    expect(processReportJobMock).not.toHaveBeenCalled();
+  });
+
   it('surfaces 502 on ModelResponseError during turn advancement', async () => {
     advanceInterviewSessionMock.mockRejectedValueOnce(
       new ModelResponseError('Unusable model response', {

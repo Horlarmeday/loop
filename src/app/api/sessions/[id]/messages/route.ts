@@ -54,25 +54,36 @@ export async function POST(
       signal: request.signal,
     });
 
+    // ! Queueing must not fail the turn. Everything advanceInterviewSession
+    // ! writes — both messages, the spend increments, the COMPLETED status — has
+    // ! already committed by the time this runs, so letting a throw reach the
+    // ! catch below discards a turn Postgres has accepted: the room paints a
+    // ! retryable banner and the user resubmits an answer that is already
+    // ! persisted, writing it twice. The report is recoverable by the ADR-0008
+    // ! sweep; a turn the user has to retype is not.
     if (result.isCompleted) {
-      const job = await enqueueReportJob(id, user.id);
-
-      const triggerBackgroundJob = async () => {
-        try {
-          await processReportJob(job.id);
-        } catch (jobErr) {
-          console.error(
-            `Failed background report job processing for session ${id}`,
-            jobErr,
-          );
-        }
-      };
-
       try {
-        after(triggerBackgroundJob);
-      } catch {
-        // In unit test harnesses outside Next.js request context, trigger asynchronously
-        void triggerBackgroundJob();
+        const job = await enqueueReportJob(id, user.id);
+
+        const triggerBackgroundJob = async () => {
+          try {
+            await processReportJob(job.id);
+          } catch (jobErr) {
+            console.error(
+              `Failed background report job processing for session ${id}`,
+              jobErr,
+            );
+          }
+        };
+
+        try {
+          after(triggerBackgroundJob);
+        } catch {
+          // In unit test harnesses outside Next.js request context, trigger asynchronously
+          void triggerBackgroundJob();
+        }
+      } catch (jobErr) {
+        console.error(`Failed to enqueue report job for session ${id}`, jobErr);
       }
     }
 

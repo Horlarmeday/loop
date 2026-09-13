@@ -1529,3 +1529,71 @@ prettier --check clean
 - **The end route and the turn route now queue by different means** — one eager,
   one sweep-only. Justified above, but it is a second shape to keep in mind when
   the Evaluator lands.
+
+---
+
+## Review fixes — seventh pre-merge code review
+
+The observation recorded at the end of the sixth review, now closed: **the turn
+route's enqueue was unwrapped, so a queue failure discarded a turn the database
+had already accepted.**
+
+`advanceInterviewSession` commits everything before the route touches the queue —
+both messages, the token and cost increments, and on a final turn the `COMPLETED`
+status and `answerCount`. The enqueue sat after all of that with nothing around
+it, so `enqueueReportJob` throwing (or `job.id` on a malformed return) fell to the
+outer catch and answered 500.
+
+That is worse than the end route's version of the same bug. The room maps an
+unrecognised status to a *retryable* provider banner (`live-room.tsx:63-68`), so
+the user would be invited to resubmit an answer Postgres already holds — writing
+it twice, against a session that may already be `COMPLETED` and would then reject
+the retry with 409. The turn is also the expensive path: the model call has been
+paid for by the time this runs.
+
+**The fix.** The whole `if (result.isCompleted)` block is wrapped, so neither the
+enqueue nor the `job.id` dereference can reach the outer catch. The existing inner
+guards are untouched: `processReportJob`'s own failures are already caught inside
+`triggerBackgroundJob`, and the `after()` call keeps its fallback for test
+harnesses outside a Next request context.
+
+This is the same reasoning as the end route in the sixth review, and the same
+tradeoff: a missing job row is recoverable by the ADR-0008 sweep, a turn the user
+has to retype is not.
+
+### Testing evidence
+
+Two tests in the messages-route block: the turn still returns 201 with its
+projected `TurnView` when the enqueue rejects (asserting `SCORING` and `turnCount`
+stay out of the body on the failure path too, since that projection is the whole
+point of `toTurnView`), and nothing is queued while the interview is still
+running.
+
+Reverted the wrap and confirmed red: exactly one failure,
+`expected 500 to be 201` on the queue-failure test — 1 failed, 39 passed. The
+negative test passes either way by design; it exists to stop a future change from
+queueing mid-interview.
+
+Unlike the sixth review's revert, nothing failed collaterally this time. That
+earlier second failure was a one-shot `mockRejectedValueOnce` going unclaimed and
+being consumed by a later test; here the rejection is consumed in-test by the
+route it targets.
+
+```
+pnpm test        28 files, 330 passed (was 328)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
+
+### Discovered limitations
+
+- **Both routes now log and move on.** A queue failure is invisible to the user by
+  design, and with no adapter behind `getModel('evaluator')` nothing yet notices
+  the absence either. The sweep cannot find what was never written, so the real
+  backstop is still the `Session`-without-`ReportJob` query named in the sixth
+  review — worth writing when the Evaluator lands.
+- **Three queueing shapes now exist**: turn route (enqueue + eager process), end
+  route (enqueue only), and the cron sweep. Each is justified where it sits, but
+  it is the kind of divergence that wants consolidating once the Evaluator is real
+  and the timing characteristics are known rather than assumed.
