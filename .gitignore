@@ -23,6 +23,8 @@
 # misc
 .DS_Store
 *.pem
+.pnpm-store/
+.browser-pass/
 
 # debug
 npm-debug.log*

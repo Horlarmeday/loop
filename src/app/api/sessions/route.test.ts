@@ -32,6 +32,11 @@ vi.mock('@/lib/interview', () => ({
   StateMachineError,
 }));
 
+vi.mock('@/lib/evaluator', () => ({
+  enqueueReportJob: vi.fn().mockResolvedValue({ id: 'job-1', status: 'PENDING' }),
+  processReportJob: vi.fn().mockResolvedValue({ id: 'job-1', status: 'COMPLETED' }),
+}));
+
 const { POST: createSessionPost } = await import('./route');
 const { GET: getSession } = await import('./[id]/route');
 const { POST: postMessage } = await import('./[id]/messages/route');
