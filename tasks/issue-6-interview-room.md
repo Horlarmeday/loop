@@ -329,17 +329,18 @@ consumed here, not re-minted:
 
 ### G6 — Accessibility and keyboard · medium
 
-- [ ] Whole room operable without a mouse: submit (`⌘↵`), toggle transcript,
+- [x] Whole room operable without a mouse: submit (`⌘↵`), toggle transcript,
       end session, dismiss dialog (`Esc`)
-- [ ] Visible `focus-visible` on every control — the foundation makes the focus ring
+- [x] Visible `focus-visible` on every control — the foundation makes the focus ring
       a designed element
-- [ ] A new interviewer utterance replacing the old is announced. The export uses a
-      live region on the prompt; verify it actually announces on replacement
-- [ ] `prefers-reduced-motion` respected on every transition **including the waiting
+- [x] A new interviewer utterance replacing the old is announced. **The export's
+      arrangement did not work** — see the Review; one persistent region now owns it
+- [x] `prefers-reduced-motion` respected on every transition **including the waiting
       indicator** — the export pins the bars static, which must survive extraction
-- [ ] WCAG AA for all text in both themes. The room is dim by design; **measure,
-      do not assume**, and state ratios for anything borderline
-- [ ] Zero "no label associated with a form field" console issues
+- [x] WCAG AA for all text in both themes. **Measured, not assumed** — one FAIL
+      on a formally-exempt control, recorded in the Review for a decision
+- [x] Zero "no label associated with a form field" console issues — structural via
+      `Field`; browser confirmation still pending with §6
 
 ---
 
@@ -805,6 +806,72 @@ pnpm build       compiles
 **The G4 gap is closed.** `FailureBanner` now has room-level coverage: all three
 statuses, the preserved answer, the retry/retry-later split, and an assertion
 that the banner never echoes provider text or a status code.
+
+### §4 G6 — Accessibility and keyboard (complete)
+
+**The export's live-region arrangement did not work, and the requirement said to
+check rather than trust it.** `Prompt` and `WaitingIndicator` each carried
+`role="status" aria-live="polite"`, copied from the export. But `Stage` *swaps*
+them: the prompt unmounts, the waiting indicator mounts, then a fresh prompt
+mounts. A live region that is not already in the accessibility tree when its
+content appears announces nothing — assistive tech reports changes *inside*
+regions it is already watching. So the new interviewer utterance, the single most
+important thing the room says, was almost certainly never announced.
+
+Fixed by moving the announcement to one `sr-only` region owned by `Room`, mounted
+for the life of the screen, carrying the current utterance. `Prompt` and
+`WaitingIndicator` are now presentational. Proved by reverting to the per-child
+arrangement: the test fails, because it asserts the region is the *same DOM node*
+across a phase change, not merely that the text exists somewhere. A text-presence
+assertion would have passed against the broken design.
+
+The announcement obeys the same rule as the visible room — it names the utterance
+and the phase, never pace or progress, and a test asserts the forbidden patterns
+are absent from what is spoken as well as from what is shown.
+
+**Contrast measured from the tokens, not eyeballed.** Computed WCAG ratios for
+every text role the room uses, in both themes:
+
+| Pair | Dark | Light |
+|---|---|---|
+| text-primary / prompt ground | 15.95 | 17.32 |
+| text-secondary / base | 10.20 | 7.08 |
+| text-tertiary / base | 6.22 | 4.64 |
+| text-tertiary / prompt ground | 5.68 | 4.81 |
+| danger / base (banner title) | 7.50 | 5.46 |
+| sunken on accent (primary button) | 7.34 | 5.10 |
+| accent / base (waiting bars, 3:1 bar) | 7.16 | 5.43 |
+| **text-disabled / sunken** | **3.55** | **2.36** |
+
+Everything clears 4.5:1 except `--color-text-disabled` on `--color-background-sunken`.
+Disabled controls are exempt from WCAG 1.4.3, so this is formally compliant — but
+it is the "Retry later" button, which is the *only* instruction a quota-locked
+user gets, and the disabled Submit. **Raised rather than fixed:** the token is
+shared foundation palette from issue 2, and re-tuning it affects every screen. A
+decision for the user, not a quiet edit here.
+
+**Reduced motion** is `motion-safe:` / `motion-reduce:` on the waiting bars, with
+the utility confirmed present in the built CSS and asserted in a test. The
+export's `@view-transition` block was never ported, so there is no other motion to
+guard.
+
+**Keyboard and labels.** A test tabs the room in order (transcript → end →
+composer), opens the transcript with Enter and dismisses it with Escape. Label
+pairing is asserted structurally: every `textarea`/`input`/`select` must have a
+non-empty id with a matching `label[for]`.
+
+```
+pnpm test        18 files, 213 passed (was 206)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+pnpm build       compiles
+```
+
+**Still no browser.** Everything above is jsdom, which has no accessibility tree:
+it can prove the region persists and carries the right text, but not that a real
+screen reader speaks it. Real announcement, rendered contrast and the
+label-association console check all belong to §6.
 
 ### Discovered limitations
 

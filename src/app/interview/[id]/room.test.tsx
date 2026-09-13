@@ -54,10 +54,15 @@ describe('Room', () => {
     render(<Room view={view} />);
 
     // Assert the room actually rendered before asserting what is absent —
-    // "no counter appears" is vacuously true of a blank page.
+    // "no counter appears" is vacuously true of a blank page. Scoped to the
+    // visible question: the same words also sit in the screen-reader announcer.
     expect(
-      screen.getByText('Design cache invalidation across distributed caches.'),
+      screen.getByText('Design cache invalidation across distributed caches.', {
+        selector: 'blockquote',
+      }),
     ).toBeInTheDocument();
+    // Deliberately unscoped, announcer included: forbidden content must not be
+    // spoken either.
     expectNothingForbidden();
 
     // And still nothing forbidden once the user is mid-answer.
@@ -257,7 +262,7 @@ describe('Room', () => {
     render(<Room view={{ ...view, status: 'FAILED' }} />);
 
     expect(
-      screen.getByText('This session ended unexpectedly.'),
+      screen.getByText('This session ended unexpectedly.', { selector: 'h1' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('This interview is complete.'),
@@ -288,7 +293,9 @@ describe('Room', () => {
       screen.queryByText('This interview is complete.'),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('Design cache invalidation across distributed caches.'),
+      screen.getByText('Design cache invalidation across distributed caches.', {
+        selector: 'blockquote',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
       /could not be ended\. It is still running/i,
@@ -298,6 +305,117 @@ describe('Room', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Keep working' }));
     expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'End' })).toBeInTheDocument();
+  });
+
+  describe('announcements and keyboard', () => {
+    function liveRegion() {
+      return document.querySelector('[aria-live="polite"]');
+    }
+
+    it('announces through one region that outlives every phase change', async () => {
+      const onSubmit = vi.fn().mockResolvedValue({
+        prompt: { content: 'What breaks first?', isFollowUp: true },
+        isCompleted: false,
+      });
+      render(<Room view={view} onSubmit={onSubmit} />);
+
+      // Exactly one polite region, and it holds the opening question.
+      expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+      const region = liveRegion();
+      expect(region).toHaveTextContent(
+        'Design cache invalidation across distributed caches.',
+      );
+
+      await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.');
+      await userEvent.click(screen.getByRole('button', { name: /Submit/ }));
+
+      // The same node carries every subsequent utterance. A region that is
+      // unmounted and remounted announces nothing, which is why the prompt and
+      // the waiting indicator do not own one.
+      await waitFor(() =>
+        expect(liveRegion()).toHaveTextContent('Follow-up. What breaks first?'),
+      );
+      expect(liveRegion()).toBe(region);
+      expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+    });
+
+    it('says nothing about pace or progress when it speaks', async () => {
+      render(<Room view={view} />);
+      expectNothingForbidden();
+      expect(liveRegion()?.textContent).not.toMatch(
+        /\d+\s*of\s*\d+|question\s*\d/i,
+      );
+    });
+
+    it('pins the waiting bars static under prefers-reduced-motion', async () => {
+      let release: (value: unknown) => void = () => {};
+      const onSubmit = vi
+        .fn()
+        .mockReturnValue(new Promise((resolve) => (release = resolve)));
+      render(<Room view={view} onSubmit={onSubmit} />);
+
+      await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.');
+      await userEvent.click(screen.getByRole('button', { name: /Submit/ }));
+
+      const bar = document.querySelector('[aria-hidden="true"] i');
+      // The animation is gated on motion-safe and a static fallback on
+      // motion-reduce, so the utility survives extraction from the export.
+      expect(bar?.className).toContain('motion-safe:animate-');
+      expect(bar?.className).toContain('motion-reduce:');
+
+      release({ prompt: null, isCompleted: true });
+      await waitFor(() =>
+        expect(
+          screen.getByText('This interview is complete.'),
+        ).toBeInTheDocument(),
+      );
+    });
+
+    it('reaches every control with the keyboard alone', async () => {
+      render(<Room view={view} />);
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'Transcript' })).toHaveFocus();
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'End' })).toHaveFocus();
+
+      await userEvent.tab();
+      expect(screen.getByLabelText('Your answer')).toHaveFocus();
+
+      // Opening the transcript by keyboard and dismissing it with Escape.
+      await userEvent.tab({ shift: true });
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('button', { name: 'Transcript' })).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(
+        screen.getByRole('complementary', {
+          name: 'Interview transcript reference',
+        }),
+      ).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      expect(
+        screen.queryByRole('complementary', {
+          name: 'Interview transcript reference',
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('pairs every label with its control', () => {
+      render(<Room view={view} />);
+
+      // getByLabelText only resolves through a real for/id pairing — issue #2's
+      // carried D5 requirement, and the defect the export shipped as forgroep=.
+      expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+      for (const control of document.querySelectorAll(
+        'textarea,input,select',
+      )) {
+        expect(control.id).not.toBe('');
+        expect(
+          document.querySelector(`label[for="${control.id}"]`),
+        ).toBeInTheDocument();
+      }
+    });
   });
 
   it('reaches the terminal state even though the question is still held', async () => {

@@ -137,6 +137,21 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
         />
       )}
 
+      {/* ! One region, mounted for the life of the room. The prompt and the
+          ! waiting indicator are swapped in and out by Stage, so a region living
+          ! on either announces nothing when it is the one being mounted — AT
+          ! reports changes inside regions already in the accessibility tree.
+          ! This carries the utterance itself so a screen-reader user hears the
+          ! new question, which is the whole point of the requirement. */}
+      <p
+        data-announcer
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {announcement(state)}
+      </p>
+
       <main
         className={`grid px-5 py-10 sm:px-12 lg:px-16 ${
           state.phase === 'waiting' || terminal
@@ -178,6 +193,24 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
       />
     </div>
   );
+}
+
+/**
+ * What the room says out loud. Carries no pace or progress — the same rule the
+ * visible room obeys (Pass 2 §5) — only which utterance is live now.
+ */
+function announcement(state: ReturnType<typeof useRoom>['state']): string {
+  if (state.phase === 'waiting') return 'Interviewer is responding.';
+  if (state.phase === 'complete') {
+    return 'This interview is complete. Your report is being prepared.';
+  }
+  if (state.phase === 'failed') return 'This session ended unexpectedly.';
+  if (state.phase === 'expired') return 'This session has expired.';
+  if (!state.prompt) return '';
+
+  return state.prompt.isFollowUp
+    ? `Follow-up. ${state.prompt.content}`
+    : state.prompt.content;
 }
 
 function Stage({

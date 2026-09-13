@@ -93,10 +93,14 @@ describe('Room — taking a turn', () => {
         expect(screen.getByRole('alert')).toBeInTheDocument(),
       );
       // The question is still lit and the answer is still editable: a banner
-      // over a live room, not a wall in front of it.
+      // over a live room, not a wall in front of it. Scoped to the visible
+      // question — the announcer carries the same words for screen readers.
       expect(
         screen.getByText(
           'Design cache invalidation across distributed caches.',
+          {
+            selector: 'blockquote',
+          },
         ),
       ).toBeInTheDocument();
       expect(screen.getByLabelText('Your answer')).toHaveValue(
@@ -206,7 +210,9 @@ describe('Room — taking a turn', () => {
       'Write-through with a short TTL.',
     );
     expect(
-      screen.getByText('Design cache invalidation across distributed caches.'),
+      screen.getByText('Design cache invalidation across distributed caches.', {
+        selector: 'blockquote',
+      }),
     ).toBeInTheDocument();
   });
 

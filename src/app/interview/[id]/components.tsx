@@ -75,12 +75,11 @@ export function Prompt({
   isFollowUp: boolean;
 }) {
   return (
-    <section
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      className="border-accent bg-[color-mix(in_srgb,var(--color-background-raised)_82%,var(--color-accent-subtle))] border-t p-7 sm:p-10 lg:p-14"
-    >
+    // ! Not a live region. Prompt and WaitingIndicator are siblings that Stage
+    // ! unmounts and remounts as the phase changes, and a region that does not
+    // ! exist when the content changes never announces — assistive tech watches
+    // ! regions already in the tree. Room owns one persistent region instead.
+    <section className="border-accent bg-[color-mix(in_srgb,var(--color-background-raised)_82%,var(--color-accent-subtle))] border-t p-7 sm:p-10 lg:p-14">
       {isFollowUp ? (
         <span className="text-text-tertiary mb-4 block font-mono text-[10px] leading-4 font-semibold tracking-[0.06em] uppercase">
           Follow-up
@@ -151,11 +150,8 @@ export function Composer({
  */
 export function WaitingIndicator() {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="text-text-secondary grid justify-items-center gap-5 text-center text-[13px]"
-    >
+    // ! Announced through Room's persistent region, not here — see Prompt.
+    <div className="text-text-secondary grid justify-items-center gap-5 text-center text-[13px]">
       <Activity />
       <span>Interviewer is responding</span>
     </div>
