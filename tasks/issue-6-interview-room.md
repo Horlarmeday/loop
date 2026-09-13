@@ -96,11 +96,11 @@ The export redeclares the palette inline rather than importing the foundation.
 That is correct for a standalone proof sheet and wrong for shipped code. No change
 to the export — this is recorded so the extraction does not copy it.
 
-- [ ] Verify every role name used by the room already exists in `globals.css`
-      (checked during planning: they do — `--color-accent`, `--color-danger`,
-      `--color-unmeasured`, the background/border/text ramps all match)
-- [ ] Record any token the room genuinely needs that the foundation lacks, and add
-      it in the foundation's idiom rather than inventing a local one
+- [x] Verify every role name used by the room already exists in `globals.css`
+      (confirmed by grep over the full role list — none missing)
+- [x] Record any token the room genuinely needs that the foundation lacks, and add
+      it in the foundation's idiom rather than inventing a local one — one added:
+      `@keyframes room-pulse`, since keyframes cannot live in a utility class
 
 ---
 
@@ -212,10 +212,12 @@ The export renders these as `System design · Realistic · Long` in the header.
 > `SessionStyle` is `'startup' | 'big tech' | 'tough'`. Map to real config values
 > and pick display labels; do not invent a fourth style.
 
-- [ ] After the room is built, grep `src/app/interview/` for counter-shaped
+- [x] After the room is built, grep `src/app/interview/` for counter-shaped
       rendering and confirm the DOM of a mid-interview room contains no turn or
-      question index
-- [ ] Confirm the `/api/sessions/[id]` payload omits them (B4)
+      question index — grep returns nothing; browser confirmed no counter reaches
+      the served HTML, RSC payload included
+- [x] Confirm the `/api/sessions/[id]` payload omits them (B4) — live payload
+      carries only `sessionId, status, practice, context, prompt, transcript`
 
 ### G0 — Shared primitives, built before the room · small
 
@@ -375,30 +377,30 @@ artifacts).
 
 Per ADR 0011, Tier 1 only: fast, deterministic, **no model calls**.
 
-- [ ] Add `@testing-library/react`, `@testing-library/user-event`, `jsdom`
-- [ ] Widen `vitest.config.mts` `include` to `src/**/*.test.{ts,tsx}`; add a jsdom
+- [x] Add `@testing-library/react`, `@testing-library/user-event`, `jsdom`
+- [x] Widen `vitest.config.mts` `include` to `src/**/*.test.{ts,tsx}`; add a jsdom
       environment for component tests while keeping node for the existing suite
       (vitest projects, or `environmentMatchGlobs`) — **the existing 115 node tests
       must keep passing unchanged**
 
 Component tests must assert the load-bearing invariants, not styling:
 
-- [ ] Transcript is closed on mount, and on remount after a mid-interview reload
-- [ ] **No score, progress, counter, timer or hint renders in any state** — assert
+- [x] Transcript is closed on mount, and on remount after a mid-interview reload
+- [x] **No score, progress, counter, timer or hint renders in any state** — assert
       on the rendered output of a mid-interview room, the direct test of G1
-- [ ] End control is present and reachable in every non-terminal state
-- [ ] Typed answer survives 429, 503 and 502 and repopulates on retry
-- [ ] Keyboard: `⌘↵` submits, `Esc` closes transcript and dialog
-- [ ] Dialog traps focus and restores it to the end control on close — test the
+- [x] End control is present and reachable in every non-terminal state
+- [x] Typed answer survives 429, 503 and 502 and repopulates on retry
+- [x] Keyboard: `⌘↵` submits, `Esc` closes transcript and dialog
+- [x] Dialog traps focus and restores it to the end control on close — test the
       behaviour on the G0 `Dialog` primitive, and the wiring on the room
-- [ ] Practice marker renders whenever `config.practice`, across phases
-- [ ] All endings render identical copy regardless of `completionReason`
+- [x] Practice marker renders whenever `config.practice`, across phases
+- [x] All endings render identical copy regardless of `completionReason`
 
 Route/service tests in the existing style:
 
-- [ ] `POST .../end` — success, 409 on completed, 403 on another user
-- [ ] B2's changed 502 behaviour — session stays `ACTIVE`, no orphan message
-- [ ] B3 — practice config round-trips
+- [x] `POST .../end` — success, 409 on completed, 403 on another user
+- [x] B2's changed 502 behaviour — session stays `ACTIVE`, no orphan message
+- [x] B3 — practice config round-trips
 
 ### Browser verification (Always Works™)
 
@@ -420,9 +422,9 @@ Issue #6's criterion — *"reads as calm focus rather than a dead page"* — is 
 judgement the user makes, not one this plan can assert. Issue 2 left it as an open
 question precisely because a 136px proof-sheet panel could not settle it.
 
-- [ ] Present the idle state (a) at **full viewport**, dark, desktop and mobile,
+- [x] Present the idle state (a) at **full viewport**, dark, desktop and mobile,
       and get an explicit call
-- [ ] Record the verdict and any change requested in the Review section below
+- [x] Record the verdict and any change requested in the Review section below
 
 Everything else in this issue is secondary to that call. Do not close the issue
 without it.
@@ -1302,3 +1304,60 @@ pnpm lint        clean
   already flags that the threshold "is trivially met by three one-word replies".
   The count is deliberately mechanical here — judging substance is the Evaluator's
   to do, not the write path's.
+
+---
+
+## §7 — The HITL judgement: **calm focus**
+
+Presented at full viewport, dark, after X4 was fixed. The user's call:
+
+> "looks like calm focus to me"
+
+That is the criterion issue #6 exists for — _whether near-emptiness reads as calm
+focus or as a dead page is nothing but design_ — and it is the one thing here no
+test could decide. No changes were requested.
+
+| Issue #6 acceptance criterion | Result |
+| --- | --- |
+| Question displayed, answer input, streaming response | Met — the designed waiting state answers latency (D-A); token streaming is deliberately a later issue |
+| Transcript hidden by default with a working toggle | Met — closed on every load, including a mid-interview reload |
+| No feedback, score, hint or progress affordance anywhere | Met — asserted in tests, by grep, and in the served HTML including the RSC payload |
+| Obvious, always-reachable end-session control | Met — present in every non-terminal state, confirms before acting |
+| Reads as calm focus rather than a dead page | **Met — the user's judgement, above** |
+| Built from the design system in #2, not ad-hoc styles | Met — foundation tokens throughout; no hex from the export in `src/` |
+
+## §5 — Setup screen: **not built, carried to its own issue**
+
+D-D committed to a designed setup screen alongside the room. It does not exist,
+and the six unticked boxes in §5 are the honest record of that:
+
+- no `Pass 3 — Session setup` brief in `DESIGN-PROMPT.md`
+- no setup export in `designs/`
+- `src/app/page.tsx` is still the issue-4/5 debug harness, showing raw session
+  ids, token counts and cost — several of which are forbidden _inside_ the room
+
+So the room is reachable only by creating a session through the API and visiting
+`/interview/[id]` by hand. The front door of the product is still a debug page.
+
+Carried out of this issue rather than rushed, because it needs a design
+round-trip (Pass 3 → Open Design → export) that cannot be short-circuited without
+breaking the rule `DESIGN-WORKFLOW.md` exists to enforce. Issue #6's own
+acceptance criteria never mentioned setup — D-D added it, and D-D is where it
+should be un-added.
+
+**A follow-up issue should cover:** the Pass 3 brief, the export, the built screen
+(topic / style / length / practice opt-in, and never difficulty), `POST /api/sessions`
+→ redirect into the room, and the disposition of the debug harness.
+
+## Closing state
+
+Sixteen commits on `6-interview-room-ui`. The room is built, wired to the server,
+accessible, verified in a browser against a real Gemini interview, and judged.
+
+Five defects were found in work that had already passed its tests — the export's
+swallowed `.failure` rule, the unusable-response retry that could not work, the
+inert `data-theme`, the `--color-*` values that ignored the themed subtree, and
+the live regions that announced nothing. Each is recorded above with how it was
+proved rather than assumed, usually by reverting the fix and watching a test go
+red. The two that mattered most were invisible to jsdom and only the browser pass
+could see them.
