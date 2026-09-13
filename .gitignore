@@ -45,3 +45,6 @@ next-env.d.ts
 
 # editors
 .idea/
+
+# browser verification artifacts (local only)
+/.browser-pass/
