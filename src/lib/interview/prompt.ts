@@ -70,8 +70,14 @@ export function assembleInterviewerPrompt(params: {
     '',
     'Question Context & Scenario Seed:',
     `Seed Prompt: "${question.prompt}"`,
-    'Focal Points to Evaluate:',
-    ...question.focalPoints.map((point) => `  * ${point}`),
+    ...(question.modelAnswer
+      ? ['Model Answer & Key Technical Criteria:', question.modelAnswer]
+      : question.focalPoints && question.focalPoints.length > 0
+        ? [
+            'Focal Points to Evaluate:',
+            ...question.focalPoints.map((point) => `  * ${point}`),
+          ]
+        : []),
   ].join('\n');
 
   // Messages contain only the volatile transcript turns.

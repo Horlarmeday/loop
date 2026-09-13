@@ -6,10 +6,12 @@ import {
 } from '../src/lib/curriculum/data';
 import { validate } from '../src/lib/curriculum/validate';
 import { prisma } from '../src/lib/db';
+import { SEED_QUESTIONS } from '../src/lib/interview/questions';
 
 export async function seed(): Promise<{
   topicsSeeded: number;
   conceptsSeeded: number;
+  questionsSeeded: number;
 }> {
   console.log('Validating authored curriculum graph before seeding...');
   validate(authoredCurriculum);
@@ -48,12 +50,44 @@ export async function seed(): Promise<{
     });
   }
 
+  console.log('Upserting authored seed questions...');
+  for (const q of SEED_QUESTIONS) {
+    const modelAnswer =
+      q.modelAnswer ??
+      (q.focalPoints && q.focalPoints.length > 0
+        ? `Key criteria and solution tradeoffs:\n* ${q.focalPoints.join('\n* ')}`
+        : 'Comprehensive technical answer.');
+    await prisma.question.upsert({
+      where: { id: q.id },
+      update: {
+        conceptId: q.conceptId,
+        kind: 'INTERVIEW',
+        prompt: q.prompt,
+        modelAnswer,
+        difficulty: 3,
+        source: 'authored',
+        approved: true,
+      },
+      create: {
+        id: q.id,
+        conceptId: q.conceptId,
+        kind: 'INTERVIEW',
+        prompt: q.prompt,
+        modelAnswer,
+        difficulty: 3,
+        source: 'authored',
+        approved: true,
+      },
+    });
+  }
+
   console.log(
-    `Seeded successfully: ${authoredTopics.length} topics, ${authoredConcepts.length} concepts.`,
+    `Seeded successfully: ${authoredTopics.length} topics, ${authoredConcepts.length} concepts, ${SEED_QUESTIONS.length} authored questions.`,
   );
   return {
     topicsSeeded: authoredTopics.length,
     conceptsSeeded: authoredConcepts.length,
+    questionsSeeded: SEED_QUESTIONS.length,
   };
 }
 

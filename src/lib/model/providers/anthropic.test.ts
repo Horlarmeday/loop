@@ -7,7 +7,11 @@ class FakeAPIError extends Error {
   status?: number;
   headers: Headers;
 
-  constructor(status: number | undefined, message: string, headers?: Record<string, string>) {
+  constructor(
+    status: number | undefined,
+    message: string,
+    headers?: Record<string, string>,
+  ) {
     super(message);
     this.name = 'APIError';
     this.status = status;
@@ -117,7 +121,9 @@ describe('Anthropic Provider (Tier-1)', () => {
       messagesCreate.mockRejectedValue(new FakeAPIUserAbortError());
 
       const model = createAnthropicModel('claude-opus-5');
-      await expect(model.generate(OPTS)).rejects.toThrow('Request was aborted.');
+      await expect(model.generate(OPTS)).rejects.toThrow(
+        'Request was aborted.',
+      );
     });
 
     it('throws error if ANTHROPIC_API_KEY is not set', async () => {

@@ -8,6 +8,7 @@ const reportCreateMock = vi.fn();
 const reportJobUpsertMock = vi.fn();
 const userConceptProficiencyFindManyMock = vi.fn();
 const userConceptProficiencyUpsertMock = vi.fn();
+const questionFindManyMock = vi.fn();
 const transactionMock = vi.fn();
 const getConceptsByTopicMock = vi.fn();
 
@@ -27,6 +28,9 @@ vi.mock('@/lib/db', () => ({
     userConceptProficiency: {
       findMany: userConceptProficiencyFindManyMock,
       upsert: userConceptProficiencyUpsertMock,
+    },
+    question: {
+      findMany: questionFindManyMock,
     },
     $transaction: transactionMock,
   },
@@ -119,6 +123,7 @@ describe('Evaluator Service (Tier-1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     reportFindUniqueMock.mockResolvedValue(null);
+    questionFindManyMock.mockResolvedValue([]);
     sessionFindUniqueMock.mockResolvedValue(mockSession);
     getConceptsByTopicMock.mockResolvedValue(mockConcepts);
     transactionMock.mockImplementation(async (ops: unknown[]) =>
@@ -473,6 +478,133 @@ describe('Evaluator Service (Tier-1)', () => {
           state: null,
         }),
       ).toBe(false);
+    });
+  });
+
+  describe('Question Approval & Half-Weight Scoring (ADR-0001, ADR-0002)', () => {
+    it('applies half-weight proficiency deltas when an unapproved question was asked', async () => {
+      const sessionWithUnapproved = {
+        ...mockSession,
+        state: {
+          phase: 'SCORING' as const,
+          config: mockSession.config,
+          currentQuestion: {
+            id: 'q-unapproved',
+            topicId: 'system-design',
+            conceptId: 'cache-invalidation',
+            prompt: 'Prompt',
+            focalPoints: [],
+          },
+          questionIndex: 0,
+          probesCount: 0,
+          turnCount: 2,
+          askedQuestionIds: ['q-unapproved'],
+          isCompleted: true,
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce(sessionWithUnapproved);
+      questionFindManyMock.mockResolvedValueOnce([
+        { id: 'q-unapproved', approved: false },
+      ]);
+
+      const singleStrengthReport = JSON.stringify({
+        dimensions: {
+          correctness: 8,
+          depth: 8,
+          tradeoffs: 8,
+          communication: 8,
+        },
+        strengths: [
+          {
+            conceptId: 'cache-invalidation',
+            note: 'Demonstrated deep mastery',
+          },
+        ],
+        gaps: [],
+        modelAnswer: 'Model answer',
+        overall: 8,
+      });
+
+      const model = createMockModel([{ text: singleStrengthReport }]);
+
+      await evaluateSession({
+        sessionId: 'sess-123',
+        modelOverride: model,
+      });
+
+      // For unassessed concept (base 50), interview strength with k = 0.20:
+      // Half weight: 50 + (100 - 50) * 0.10 = 55.0
+      expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            conceptId: 'cache-invalidation',
+            score: 55,
+          }),
+        }),
+      );
+    });
+
+    it('applies full-weight proficiency deltas when all asked questions were approved', async () => {
+      const sessionWithApproved = {
+        ...mockSession,
+        state: {
+          phase: 'SCORING' as const,
+          config: mockSession.config,
+          currentQuestion: {
+            id: 'q-approved',
+            topicId: 'system-design',
+            conceptId: 'cache-invalidation',
+            prompt: 'Prompt',
+            focalPoints: [],
+          },
+          questionIndex: 0,
+          probesCount: 0,
+          turnCount: 2,
+          askedQuestionIds: ['q-approved'],
+          isCompleted: true,
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce(sessionWithApproved);
+      questionFindManyMock.mockResolvedValueOnce([
+        { id: 'q-approved', approved: true },
+      ]);
+
+      const singleStrengthReport = JSON.stringify({
+        dimensions: {
+          correctness: 8,
+          depth: 8,
+          tradeoffs: 8,
+          communication: 8,
+        },
+        strengths: [
+          {
+            conceptId: 'cache-invalidation',
+            note: 'Demonstrated deep mastery',
+          },
+        ],
+        gaps: [],
+        modelAnswer: 'Model answer',
+        overall: 8,
+      });
+
+      const model = createMockModel([{ text: singleStrengthReport }]);
+
+      await evaluateSession({
+        sessionId: 'sess-123',
+        modelOverride: model,
+      });
+
+      // Full weight: 50 + (100 - 50) * 0.20 = 60.0
+      expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            conceptId: 'cache-invalidation',
+            score: 60,
+          }),
+        }),
+      );
     });
   });
 });

@@ -19,10 +19,7 @@ function verifyAuthorization(request: Request): boolean {
     return false;
   }
 
-  return crypto.timingSafeEqual(
-    Buffer.from(authHeader),
-    Buffer.from(expected),
-  );
+  return crypto.timingSafeEqual(Buffer.from(authHeader), Buffer.from(expected));
 }
 
 async function handleSweep(request: Request) {

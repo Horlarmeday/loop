@@ -13,23 +13,35 @@ describe('Evaluator Prompt Assembly (Tier-1)', () => {
     {
       id: 'cache-invalidation',
       title: 'Cache Invalidation & Expiration',
-      summary: 'Mechanics of TTLs, event-driven invalidation, and write-through/write-around patterns.',
+      summary:
+        'Mechanics of TTLs, event-driven invalidation, and write-through/write-around patterns.',
     },
     {
       id: 'db-indexing',
       title: 'Database Indexing & Query Plans',
-      summary: 'B-tree vs hash indexes, compound indexes, and query execution plans.',
+      summary:
+        'B-tree vs hash indexes, compound indexes, and query execution plans.',
     },
   ];
 
   const sampleTranscript1: ChatMessage[] = [
-    { role: 'assistant', content: 'Explain cache invalidation in distributed systems.' },
-    { role: 'user', content: 'You can use TTLs or event-driven invalidation via Kafka.' },
+    {
+      role: 'assistant',
+      content: 'Explain cache invalidation in distributed systems.',
+    },
+    {
+      role: 'user',
+      content: 'You can use TTLs or event-driven invalidation via Kafka.',
+    },
   ];
 
   const sampleTranscript2: ChatMessage[] = [
     { role: 'assistant', content: 'What happens if the cache and DB diverge?' },
-    { role: 'user', content: 'Dual writes can cause split-brain, so we use CDC with Debezium.' },
+    {
+      role: 'user',
+      content:
+        'Dual writes can cause split-brain, so we use CDC with Debezium.',
+    },
   ];
 
   it('generates a bit-for-bit identical system prompt across different transcripts (cache-stable)', () => {

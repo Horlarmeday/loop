@@ -2,10 +2,33 @@ import { SessionError } from '../session/errors';
 
 export interface SeedQuestion {
   id: string;
-  topicId: string;
+  topicId?: string;
   conceptId: string;
   prompt: string;
-  focalPoints: string[];
+  focalPoints?: string[];
+  modelAnswer?: string;
+  approved?: boolean;
+}
+
+export function toInterviewQuestion(
+  q: {
+    id: string;
+    conceptId: string;
+    prompt: string;
+    modelAnswer: string;
+    approved?: boolean;
+  },
+  topicId?: string,
+): SeedQuestion {
+  return {
+    id: q.id,
+    topicId,
+    conceptId: q.conceptId,
+    prompt: q.prompt,
+    modelAnswer: q.modelAnswer,
+    approved: q.approved ?? false,
+    focalPoints: [],
+  };
 }
 
 /**
