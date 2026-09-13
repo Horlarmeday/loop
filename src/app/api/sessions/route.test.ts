@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const createInterviewSessionMock = vi.fn();
 const getSessionWithConfigMock = vi.fn();
 const recordCandidateAnswerMock = vi.fn();
+const advanceInterviewSessionMock = vi.fn();
 
 vi.mock('@/lib/auth', () => ({
   getCurrentUser: vi
@@ -10,10 +11,25 @@ vi.mock('@/lib/auth', () => ({
     .mockResolvedValue({ id: 'user-1', email: 'owner@loop.local' }),
 }));
 
+class StateMachineError extends Error {
+  readonly code: 'INVALID_TRANSITION' | 'LIMIT_EXCEEDED';
+
+  constructor(
+    message: string,
+    options?: { code?: 'INVALID_TRANSITION' | 'LIMIT_EXCEEDED' },
+  ) {
+    super(message);
+    this.name = 'StateMachineError';
+    this.code = options?.code ?? 'INVALID_TRANSITION';
+  }
+}
+
 vi.mock('@/lib/interview', () => ({
   createInterviewSession: createInterviewSessionMock,
+  advanceInterviewSession: advanceInterviewSessionMock,
   getSessionWithConfig: getSessionWithConfigMock,
   recordCandidateAnswer: recordCandidateAnswerMock,
+  StateMachineError,
 }));
 
 const { POST: createSessionPost } = await import('./route');
@@ -347,7 +363,7 @@ describe('POST /api/sessions/[id]/messages', () => {
   });
 
   it('maps a typed NOT_ACTIVE to 409 without echoing raw exception text', async () => {
-    recordCandidateAnswerMock.mockRejectedValueOnce(
+    advanceInterviewSessionMock.mockRejectedValueOnce(
       new SessionError(
         'NOT_ACTIVE',
         'Cannot record answer on FAILED session at pg://internal',
@@ -372,15 +388,35 @@ describe('POST /api/sessions/[id]/messages', () => {
     expect(JSON.stringify(body)).not.toContain('pg://internal');
   });
 
-  it('persists candidate answer and returns 201', async () => {
-    recordCandidateAnswerMock.mockResolvedValueOnce({
-      message: {
-        id: 'msg-ans-1',
-        sessionId: 'session-42',
+  it('advances interview turn, returns candidate message and interviewer probe with 201', async () => {
+    advanceInterviewSessionMock.mockResolvedValueOnce({
+      session: {
+        id: 'session-42',
+        tokensIn: 130,
+        tokensOut: 50,
+        costUsd: 0.000045,
+      },
+      userMessage: {
+        id: 'msg-user-1',
         role: 'USER',
         content: 'I would use write-through cache.',
         createdAt: new Date(),
       },
+      interviewerMessage: {
+        id: 'msg-probe-1',
+        role: 'ASSISTANT',
+        content: 'How do you handle multi-region stampedes?',
+        conceptId: 'cache-invalidation',
+        tokensIn: 80,
+        tokensOut: 20,
+        createdAt: new Date(),
+      },
+      state: {
+        phase: 'PROBING',
+        turnCount: 3,
+        probesCount: 1,
+      },
+      isCompleted: false,
     });
 
     const req = new Request(
@@ -398,7 +434,106 @@ describe('POST /api/sessions/[id]/messages', () => {
 
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body.messageId).toBe('msg-ans-1');
+    expect(body.messageId).toBe('msg-user-1');
     expect(body.role).toBe('USER');
+    expect(body.phase).toBe('PROBING');
+    expect(body.isCompleted).toBe(false);
+    expect(body.tokensIn).toBe(130);
+    expect(body.tokensOut).toBe(50);
+    expect(body.costUsd).toBe(0.000045);
+    expect(body.interviewerMessage.content).toContain('stampedes');
+  });
+
+  it('maps StateMachineError to 400 without echoing raw exception text', async () => {
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new StateMachineError(
+        'Probe budget of 1 exceeded for question seed-sys-cache-inv at pg://internal',
+        { code: 'LIMIT_EXCEEDED' },
+      ),
+    );
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'Candidate answer' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe('Turn or probe limit exceeded for this question');
+    expect(JSON.stringify(body)).not.toContain('pg://internal');
+  });
+
+  it('returns completion state when interview completes', async () => {
+    advanceInterviewSessionMock.mockResolvedValueOnce({
+      session: {
+        id: 'session-42',
+        tokensIn: 200,
+        tokensOut: 80,
+        costUsd: 0.00007,
+      },
+      userMessage: {
+        id: 'msg-user-final',
+        role: 'USER',
+        content: 'Final answer.',
+        createdAt: new Date(),
+      },
+      interviewerMessage: null,
+      state: {
+        phase: 'SCORING',
+        turnCount: 8,
+      },
+      isCompleted: true,
+    });
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'Final answer.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.phase).toBe('SCORING');
+    expect(body.isCompleted).toBe(true);
+    expect(body.interviewerMessage).toBeNull();
+  });
+
+  it('surfaces 502 on ModelResponseError during turn advancement', async () => {
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new ModelResponseError('Unusable model response', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+      }),
+    );
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'Candidate answer' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(502);
   });
 });

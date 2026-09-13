@@ -68,25 +68,43 @@ describe('sessionConfigInputSchema', () => {
 });
 
 describe('createSessionConfig', () => {
-  it('attaches default difficulty and practice false to user input', () => {
-    const config = createSessionConfig({
+  it('attaches default difficulty, practice false, probeBudget, and turnCap to user input', () => {
+    const configDeep = createSessionConfig({
       topic: 'frontend-internals',
       style: 'big tech',
       length: 'deep',
     });
 
-    expect(config).toEqual({
+    expect(configDeep).toEqual({
       topic: 'frontend-internals',
       style: 'big tech',
       length: 'deep',
       difficulty: DEFAULT_DIFFICULTY,
       practice: false,
+      probeBudget: 3,
+      turnCap: 26,
     });
+
+    const configQuick = createSessionConfig({
+      topic: 'system-design',
+      style: 'startup',
+      length: 'quick',
+    });
+    expect(configQuick.probeBudget).toBe(1);
+    expect(configQuick.turnCap).toBe(8);
+
+    const configStandard = createSessionConfig({
+      topic: 'postgres',
+      style: 'tough',
+      length: 'standard',
+    });
+    expect(configStandard.probeBudget).toBe(2);
+    expect(configStandard.turnCap).toBe(16);
   });
 });
 
 describe('parseSessionConfig', () => {
-  it('parses valid raw session configuration on read', () => {
+  it('parses valid raw session configuration on read and derives limits if omitted', () => {
     const raw = {
       topic: 'system-design',
       style: 'tough',
@@ -96,7 +114,26 @@ describe('parseSessionConfig', () => {
     };
 
     const parsed = parseSessionConfig(raw);
-    expect(parsed).toEqual(raw);
+    expect(parsed).toEqual({
+      ...raw,
+      probeBudget: 1,
+      turnCap: 8,
+    });
+  });
+
+  it('preserves explicitly stored probeBudget and turnCap on read', () => {
+    const rawWithLimits = {
+      topic: 'system-design',
+      style: 'tough',
+      length: 'quick',
+      difficulty: 4,
+      practice: true,
+      probeBudget: 3,
+      turnCap: 20,
+    };
+
+    const parsed = parseSessionConfig(rawWithLimits);
+    expect(parsed).toEqual(rawWithLimits);
   });
 
   it('defaults difficulty if omitted in raw config', () => {

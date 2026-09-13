@@ -9,6 +9,8 @@ describe('assembleInterviewerPrompt', () => {
     style: 'startup',
     length: 'standard',
     difficulty: 3,
+    probeBudget: 2,
+    turnCap: 16,
     practice: false,
   };
 
@@ -23,7 +25,17 @@ describe('assembleInterviewerPrompt', () => {
     // Stable persona & rules
     expect(system).toContain('senior fullstack engineering interviewer');
     expect(system).toContain('Never confirm or deny correctness');
-    expect(system).toContain('Ask exactly one question');
+    expect(system).toContain(
+      'No feedback of any kind until the post-interview report',
+    );
+    expect(system).toContain('output must NEVER contain solution content');
+    expect(system).toContain(
+      'Acknowledge and redirect: "I\'d like to hear your thinking on that."',
+    );
+    expect(system).toContain('Ask exactly one question at a time');
+    expect(system).toContain(
+      "Probe the candidate's prior answer deeper to find their edge",
+    );
 
     // Style guidance
     expect(system).toContain('Style: Startup — pragmatic');

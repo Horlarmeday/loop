@@ -1,8 +1,22 @@
-# Loop — Design System Brief (Open Design)
+# Loop — Design Briefs (Open Design)
 
-> Prompt for Open Design, covering GitHub issue #2 — *Design system: tokens, dark
-> theme, typography, chart treatment*. Derived from `DESIGN.md` (the brief),
-> `CONTEXT.md` (the domain) and `docs/adr/0013-design-first-open-design.md`.
+> Successive passes given to Open Design. Each pass is self-contained; later
+> passes build on the artifact the earlier one produced. Derived from `DESIGN.md`
+> (the brief), `CONTEXT.md` (the domain) and `docs/adr/`.
+>
+> | Pass | Issue | Scope | Status |
+> |---|---|---|---|
+> | 1 | #2 | Visual foundation — tokens, themes, type, charts, primitives | Delivered → `designs/loop-visual-foundation.html`, Graphite / Cobalt selected |
+> | 2 | #6 | Interview room (text) | Not yet run |
+
+---
+
+# Pass 1 — Design System (issue #2)
+
+> **Delivered.** Three directions were produced; **Graphite / Cobalt** was
+> selected and the other two pruned from the export. See
+> `tasks/issue-2-design-system.md` for the selection reasoning and the four
+> defects fixed before extraction. Retained here as the record of what was asked.
 
 Produce the **visual foundation** every Loop screen will draw on: color tokens,
 dark + light themes, a typography scale, spacing/radius/elevation, a chart
@@ -228,3 +242,250 @@ Three **distinct** directions for the core visual register — differing in grou
 value, accent identity, type pairing and density — each rendered as the §8D proof
 sheet so they can be compared honestly. I will select one and then ask for
 refinement. Do not converge on one direction yourself.
+
+---
+
+# Pass 2 — Interview Room, text mode (issue #6)
+
+> Prompt for Open Design, covering GitHub issue #6 — *Interview room UI (text)*.
+> Reads on top of Pass 1's delivered system. Sources: `DESIGN.md` §5 (the brief
+> for this screen), `docs/adr/0004` (articulation), `docs/adr/0005` (no-feedback
+> interviewer), `docs/adr/0009` (practice), `docs/adr/0010` (abandonment),
+> `docs/adr/0013` (design-first).
+
+## 1. What to design
+
+The screen where an interview happens, in **text mode**. One screen, in the
+states listed in §7. Voice arrives in a later slice and will reuse this room, so
+design the room, not a chat client.
+
+**Build from the delivered system.** `designs/loop-visual-foundation.html` is the
+Graphite / Cobalt foundation — tokens, type scale, buttons, dialog, banners,
+markers, dialogue register. Use its custom properties and primitives. Do not
+introduce new tokens, a new accent, or a second type scale. If the room genuinely
+needs something the system lacks, add it in the system's idiom and say so
+explicitly in a note.
+
+The foundation already contains a `.focus-room` sketch at 136px inside a proof
+sheet. **That sketch is voice-mode and component-scale — it is a starting point,
+not the answer.** `tasks/issue-2-design-system.md` records the open question this
+pass must settle: whether the room reads as calm focus or as a dead page at full
+viewport scale, which a 136px panel cannot decide.
+
+## 2. Why this screen is the hard one
+
+It shows almost nothing: a question, an input, a way out. No feedback, no score,
+no hints, no progress. All of that is forbidden by the product's premise — the
+interview must feel like a real interview, and real interviews give you nothing
+until the end.
+
+**A screen with the least content depends most entirely on feel.** Whether
+near-emptiness reads as *calm focus* or as *a dead page* is nothing but design.
+Per `docs/adr/0013`, this is the highest-attention screen in the product, not the
+lowest. Treat the emptiness as the material you are working, not as space left
+over.
+
+Loop's survival depends on being opened daily. This is the screen the user sits
+in for 20–45 minutes, at night, after work.
+
+## 3. The composition, decided
+
+These are settled. Do not re-open them; design within them.
+
+**One prompt at a time.** The room shows exactly one interviewer utterance — the
+question, or a probe — and the input to answer it. When the user submits, their
+answer leaves the screen and the next interviewer utterance replaces the last.
+There is no scrolling thread. This is the closest text analogue to a real
+interview and to the voice room this becomes.
+
+The consequence you must design around: **a probe arrives with its referent gone
+from the screen.** "You named the tradeoff — what breaks first?" appears while
+the answer it responds to is no longer visible. That is intended (the transcript
+toggle in §4 is the escape hatch), but it means the transition between utterances
+carries real weight. A new prompt must be unmistakably *new* without being
+startling, and the room must not read as though it forgot what just happened.
+
+**The room is the whole viewport.** Not a panel inside an app shell. Minimal
+chrome, no sidebar, no global nav competing with the question.
+
+## 4. Transcript — hidden by default
+
+Hidden behind a toggle, and closed every time the room loads.
+
+**This is not a layout preference.** Reading your own transcribed words while
+answering invites self-correction that a real interview does not permit, and
+articulation under pressure is the skill Loop exists to train (`docs/adr/0004`).
+The transcript belongs in the report afterwards, where reading it is useful.
+
+Design both the closed and open state. Open, it must:
+
+- be clearly a **reference**, subordinate to the live question — not the room's
+  new centre of gravity
+- keep the current prompt and the input reachable without closing it
+- read as long-form (this is the one place in the room that carries accumulated
+  reading), while staying inside the room's dark register
+- be trivially dismissible, including by keyboard
+
+Design the closed state so the toggle is *discoverable but not inviting*. It
+should not feel like the room is withholding something the user is missing.
+
+## 5. Never on this screen
+
+Absent, not merely styled down. If it can be reached for later, it is wrong.
+
+- Correctness feedback of any kind, including implied — no acknowledgement that
+  an answer was good, thorough, or short
+- Hints, nudges, suggested talking points, "consider mentioning…"
+- A score, a rating, a partial evaluation
+- **A progress bar, a question counter, a turn counter, a timer, or anything
+  implying pace.** The system does hold a per-session turn cap (8 / 16 / 26 by
+  length) and a per-question probe budget (1 / 2 / 3). **These numbers exist and
+  must never be visible or inferable.** Do not render "question 3", "turn 7 of
+  16", a segmented pill row, or dots that fill.
+- Encouraging micro-copy anywhere
+- The system-owned difficulty value (1–5). Even shown neutrally it reads as a
+  performance signal.
+
+The user may see what they chose: topic, style, length. Quietly, as context, not
+as a status readout.
+
+## 6. Tone inside the room
+
+The interviewer's words are **dialogue** — the one warm register in the product
+(`DESIGN.md` §1). The foundation's `.dialogue` / `.bubble` treatment is the
+reference: softer surface, comfortable measure, human rhythm.
+
+Everything around the words — the chrome, the controls, the end-session dialog —
+stays instrument-cold.
+
+Do not put the interviewer in a chat bubble with an avatar and a name badge. It
+is a voice in a room, not a contact in a messaging app. The question should feel
+**lit**, in the foundation's language: it is the one thing on screen with
+presence.
+
+## 7. States to deliver
+
+Each as a full-viewport screen, dark and light, at desktop and ~400px.
+
+**a. Question asked, room idle.** The opening state, and the one that decides
+whether the design succeeds. Nothing has happened yet. The question is lit, the
+input waits, the room is quiet.
+
+**b. Answering.** The user is typing a long answer. Show it at realistic length —
+a senior engineer's system-design answer is several paragraphs, not one line. The
+input must grow without the question falling out of the room or the layout
+lurching. Include the submit affordance and its keyboard hint (the foundation has
+`⌘ ↵`).
+
+**c. Waiting for the interviewer.** The answer is submitted and gone; the model
+is generating. This is the one moment the room owes the user a signal, because
+latency here is real and silence is ambiguous — the same argument `DESIGN.md` §5
+makes for the voice room's audio-reactive element. **It conveys system state, never
+judgement**: it must not read as the interviewer thinking hard about a weak answer.
+No spinner-in-a-box. Design something that belongs in this room.
+
+**d. Probe arriving.** The follow-up has replaced the question, referent gone per
+§3. Show how the room marks that this is a *follow-up* rather than a new question —
+if it marks it at all. Argue your choice.
+
+**e. Transcript open.** Over a live question, mid-interview. Show several turns of
+accumulated exchange, per §4.
+
+**f. Ending — the dialog.** The end control is always visible and always reachable
+(the user must never feel trapped), and it confirms before acting, because ending
+is irreversible and costs the session. **Use the foundation's existing copy
+verbatim:**
+
+> **End this session?**
+> This interview will be evaluated as partial and excluded from the readiness
+> verdict.
+> `[Keep working]` `[End session]`
+
+Design the resting end control too — visible, reachable, and not competing with
+the question for attention.
+
+**g. Interview complete.** The room after the interview ends — by the user, or on
+its own when the machine reaches its limit. **All endings look identical.** No
+reason is given, because naming "we're out of time" retroactively reveals the turn
+cap the user must never pace against. The report does not exist yet at this moment
+(the Evaluator runs afterwards), so this state says the interview is complete and
+the report is being prepared. It is a real state with a real dwell time, not a
+flash before a redirect. Copy in this register:
+
+> This interview is complete.
+> Your report is being prepared.
+
+**h. Practice room.** Identical to (a) except that the room is legibly a practice
+session *while it runs* — not only afterwards in history. A practice session is
+run below system difficulty and is **excluded from the Readiness Verdict**
+(`docs/adr/0009`); if the user forgets that mid-session, the verdict's integrity
+argument weakens. Use the foundation's `practice` marker. Persistent, quiet, never
+a badge and never a warning.
+
+**i. The interviewer failed.** The model call failed mid-turn. The system
+distinguishes these, and they are not the same message: provider temporarily
+unavailable (retryable), quota exhausted (retryable later, with a wait), and an
+unusable response (retryable now). The answer the user already wrote **must not be
+lost** — that is the failure that would actually make them close the tab. Offer
+retry, and offer ending. The foundation's error banner is the reference; keep it
+a banner, not a modal, and never echo raw error text.
+
+**j. Session expired.** Text sessions are swept after **30 minutes of silence**
+and, unlike voice, **are not resumable** (`docs/adr/0010`). The user returns to a
+dead room. Tell them plainly what happened, and that the session may still be
+evaluated as partial if they answered enough. No blame, no "are you still there?"
+theatrics. Distinguish this clearly from (g) — one is a finished interview, the
+other is an interrupted one.
+
+## 8. Accessibility and interaction
+
+- **Keyboard-first.** The whole room is operable without a mouse: submit, toggle
+  transcript, end session. Show the focus-visible state on every control — the
+  foundation makes the focus ring a designed element.
+- Carried requirement from Pass 1's D5: **every label paired with its control**
+  via `for`/`id` or wrapping. Zero "no label associated with a form field"
+  console issues.
+- A new interviewer utterance replacing the old one is a change a screen-reader
+  user must be told about. Say how you have handled that (live region, focus
+  move, or otherwise).
+- Respect `prefers-reduced-motion` on every transition, including the waiting
+  state in (c).
+- WCAG AA for all text in both themes. The room is dim by design; verify rather
+  than assume, and state the ratios for anything borderline.
+
+## 9. Output
+
+Same technical constraints as Pass 1 §9 — plain semantic HTML + CSS, tokens as
+custom properties, `data-theme` for light, no component library, no build step,
+Tailwind v4 / React 19 / Next.js 16 as the destination.
+
+Additionally:
+
+- **Consume the foundation's tokens; do not redefine them.** The room's stylesheet
+  should read as an extension of `designs/loop-visual-foundation.html`, not a
+  parallel system.
+- Deliver as **one page containing all ten states** (§7 a–j), each labelled, dark
+  and light, so the set can be judged together — the same acceptance-artifact
+  shape as Pass 1's proof sheet.
+- Static shape and feel only. Streaming, input handling, state and the machine
+  behind it are ordinary implementation work (`docs/adr/0013`).
+- Where a state implies a transition (answer leaving, prompt arriving, transcript
+  opening), describe the intended motion in a note. Do not build a JS prototype.
+
+## 10. How I will judge this
+
+- **State (a) reads as calm focus, not a dead page.** This is the whole issue and
+  it is a judgement call — the reason issue #6 is HITL. Everything else is
+  secondary to it.
+- The question feels lit and present; the room feels like somewhere to think.
+- Nothing on screen tells the user how they are doing or how far through they are —
+  including by implication, arrangement, or count.
+- The transcript is genuinely hidden, and opening it does not turn the room into a
+  chat log.
+- The end control is obviously available at every moment, and ending is
+  deliberate rather than accidental.
+- Practice is unmistakable while the session runs.
+- The failure and expiry states feel designed, not bolted on — they are common
+  cases here, not edge cases.
+- It is recognisably the same product as the Pass 1 foundation, built from its
+  tokens rather than beside them.

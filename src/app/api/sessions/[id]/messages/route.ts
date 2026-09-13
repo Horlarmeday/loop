@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUser } from '@/lib/auth';
-import { recordCandidateAnswer } from '@/lib/interview';
+import { advanceInterviewSession, StateMachineError } from '@/lib/interview';
+import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
 import { SessionError } from '@/lib/session';
 
 export const runtime = 'nodejs';
@@ -40,19 +41,36 @@ export async function POST(
   const user = await getCurrentUser();
 
   try {
-    const result = await recordCandidateAnswer({
+    const result = await advanceInterviewSession({
       sessionId: id,
       userId: user.id,
       content: parseResult.data.content,
+      signal: request.signal,
     });
 
     return NextResponse.json(
       {
-        messageId: result.message.id,
-        sessionId: result.message.sessionId,
-        role: result.message.role,
-        content: result.message.content,
-        createdAt: result.message.createdAt,
+        messageId: result.userMessage.id,
+        sessionId: id,
+        role: result.userMessage.role,
+        content: result.userMessage.content,
+        createdAt: result.userMessage.createdAt,
+        phase: result.state.phase,
+        isCompleted: result.isCompleted,
+        tokensIn: result.session.tokensIn,
+        tokensOut: result.session.tokensOut,
+        costUsd: result.session.costUsd,
+        interviewerMessage: result.interviewerMessage
+          ? {
+              id: result.interviewerMessage.id,
+              role: result.interviewerMessage.role,
+              content: result.interviewerMessage.content,
+              conceptId: result.interviewerMessage.conceptId,
+              tokensIn: result.interviewerMessage.tokensIn,
+              tokensOut: result.interviewerMessage.tokensOut,
+              createdAt: result.interviewerMessage.createdAt,
+            }
+          : null,
       },
       { status: 201 },
     );
@@ -79,7 +97,45 @@ export async function POST(
       }
     }
 
-    console.error('Failed to record candidate answer', error);
+    if (error instanceof StateMachineError) {
+      const message =
+        error.code === 'LIMIT_EXCEEDED'
+          ? 'Turn or probe limit exceeded for this question'
+          : 'Invalid session state transition';
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
+
+    if (error instanceof ModelUnavailableError) {
+      return NextResponse.json(
+        {
+          error: error.quotaExhausted
+            ? 'Model quota exhausted, retry later'
+            : 'Model provider is temporarily unavailable',
+          provider: error.provider,
+          model: error.model,
+          retryAfterSeconds: error.retryAfterSeconds,
+        },
+        {
+          status: error.quotaExhausted ? 429 : 503,
+          headers: error.retryAfterSeconds
+            ? { 'Retry-After': String(error.retryAfterSeconds) }
+            : undefined,
+        },
+      );
+    }
+
+    if (error instanceof ModelResponseError) {
+      return NextResponse.json(
+        {
+          error: 'Interviewer model produced an unusable response',
+          provider: error.provider,
+          model: error.model,
+        },
+        { status: 502 },
+      );
+    }
+
+    console.error('Failed to advance interview turn', error);
     return NextResponse.json(
       { error: 'Failed to record answer' },
       { status: 500 },
