@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Loop · Text interview room</title>
+  <style>
+    @layer od-layout {
+      :where(.od-row,.od-stack,.od-field) > * { min-width:0; }
+      .od-row { display:flex; align-items:center; gap:8px; }
+      .od-stack { display:flex; flex-direction:column; gap:8px; }
+      .od-field { display:grid; gap:8px; }
+      .od-fill { flex:1 1 0; min-width:0; }
+      .od-fixed { flex:none; }
+      .od-touch { min-width:44px; min-height:44px; }
+    }
+
+    :root {
+      color-scheme:dark;
+      --font-ui:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+      --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+      --color-background-base:#0c0d0f;
+      --color-background-raised:#14161a;
+      --color-background-overlay:#1b1e23;
+      --color-background-sunken:#08090b;
+      --color-border-subtle:#25282e;
+      --color-border-default:#343840;
+      --color-border-strong:#525865;
+      --color-text-primary:#f1f3f5;
+      --color-text-secondary:#b7bcc5;
+      --color-text-tertiary:#8c929e;
+      --color-text-disabled:#626873;
+      --color-accent:#7898ff;
+      --color-accent-hover:#91aaff;
+      --color-accent-active:#6385ee;
+      --color-accent-subtle:#18223e;
+      --color-focus:#a9bcff;
+      --color-danger:#d88e80;
+      --color-danger-subtle:#351f20;
+      --color-unmeasured:#6b7280;
+      --radius:4px;
+      --panel-radius:6px;
+      --space-unit:4px;
+      --ease:cubic-bezier(.2,0,0,1);
+      --shadow-overlay:0 16px 44px rgba(0,0,0,.38);
+    }
+
+    :root[data-theme="light"] {
+      color-scheme:light;
+      --color-background-base:#f7f8fa;
+      --color-background-raised:#fff;
+      --color-background-overlay:#fff;
+      --color-background-sunken:#eff1f4;
+      --color-border-subtle:#e2e5e9;
+      --color-border-default:#cbd0d7;
+      --color-border-strong:#8b929d;
+      --color-text-primary:#16181c;
+      --color-text-secondary:#4e5560;
+      --color-text-tertiary:#69717d;
+      --color-text-disabled:#989fa9;
+      --color-accent:#315fcc;
+      --color-accent-hover:#244faf;
+      --color-accent-active:#1d4498;
+      --color-accent-subtle:#e8eeff;
+      --color-focus:#244faf;
+      --color-danger:#a44a3b;
+      --color-danger-subtle:#fae9e5;
+      --color-unmeasured:#787f8a;
+      --shadow-overlay:0 16px 44px rgba(22,24,28,.16);
+    }
+
+    @view-transition { navigation:auto; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none!important; }
+    html,body { margin:0; min-height:100%; }
+    body { min-height:100dvh; overflow-x:hidden; background:var(--color-background-base); color:var(--color-text-primary); font:16px/1.6 var(--font-ui); }
+    button,textarea { font:inherit; }
+    button { cursor:pointer; }
+    .view { min-height:100dvh; background:var(--color-background-base); }
+    .room { min-height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+    .room-header { view-transition-name:room-header; min-height:64px; display:flex; align-items:center; gap:24px; padding:8px clamp(24px,5vw,64px); border-bottom:1px solid var(--color-border-subtle); }
+    .wordmark { font-weight:650; letter-spacing:-.02em; }
+    .context { display:flex; flex-wrap:wrap; gap:8px; color:var(--color-text-tertiary); font-size:12px; }
+    .context span + span::before { content:"·"; margin-right:8px; color:var(--color-border-strong); }
+    .header-actions { margin-left:auto; display:flex; align-items:center; gap:8px; }
+    .button { min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:8px 12px; border:1px solid transparent; border-radius:var(--radius); background:transparent; color:var(--color-text-secondary); font-size:13px; font-weight:600; cursor:pointer; transition:background 120ms var(--ease),border-color 120ms var(--ease),color 120ms var(--ease),transform 80ms var(--ease); }
+    .button.primary { background:var(--color-accent); color:var(--color-background-sunken); }
+    .button.secondary { border-color:var(--color-border-default); background:var(--color-background-raised); color:var(--color-text-primary); }
+    .button.danger { border-color:var(--color-danger); color:var(--color-danger); }
+    .button:disabled { border-color:var(--color-border-subtle); background:var(--color-background-sunken); color:var(--color-text-disabled); cursor:not-allowed; }
+    @media (hover:hover) {
+      .button:hover { background:var(--color-background-overlay); color:var(--color-text-primary); }
+      .button.primary:hover { background:var(--color-accent-hover); color:var(--color-background-sunken); }
+      .button.danger:hover { background:var(--color-danger-subtle); color:var(--color-danger); }
+    }
+    .button:active { transform:translateY(1px); }
+    .button:focus-visible,textarea:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+    .room-stage { min-height:0; display:grid; align-items:center; padding:clamp(40px,9vh,96px) clamp(24px,5vw,64px); }
+    .room-stage.start { align-items:start; }
+    .focus { width:min(100%,880px); margin-inline:auto; }
+    .prompt { view-transition-name:live-prompt; padding:clamp(28px,5vw,56px); border-top:1px solid var(--color-accent); background:color-mix(in srgb,var(--color-background-raised) 82%,var(--color-accent-subtle)); }
+    .prompt blockquote { max-width:31ch; margin:0; font-size:clamp(28px,4.4vw,52px); line-height:1.22; letter-spacing:-.035em; font-weight:520; }
+    .follow-up { display:block; margin-bottom:16px; color:var(--color-text-tertiary); font:600 10px/16px var(--font-mono); letter-spacing:.06em; text-transform:uppercase; }
+    .composer { view-transition-name:room-composer; width:min(100%,1008px); margin-inline:auto; padding:0 clamp(24px,5vw,64px) clamp(24px,5vh,48px); }
+    .answer-field { display:grid; gap:8px; }
+    .answer-field label { color:var(--color-text-secondary); font-size:13px; font-weight:600; }
+    textarea { width:100%; min-height:120px; resize:vertical; padding:16px; border:1px solid var(--color-border-default); border-radius:var(--panel-radius); background:var(--color-background-sunken); color:var(--color-text-primary); line-height:1.65; caret-color:var(--color-accent); }
+    textarea::placeholder { color:var(--color-text-tertiary); }
+    textarea:hover { border-color:var(--color-border-strong); }
+    .answering textarea { min-height:270px; }
+    .composer-actions { display:flex; align-items:center; margin-top:12px; }
+    .composer-actions .button { margin-left:auto; }
+    .shortcut { padding:4px 5px; border:1px solid var(--color-border-strong); border-bottom-width:2px; border-radius:3px; background:var(--color-background-sunken); color:var(--color-text-secondary); font:600 10px/1 var(--font-mono); }
+    .waiting { place-items:center; text-align:center; }
+    .waiting-status { display:grid; justify-items:center; gap:18px; color:var(--color-text-secondary); font-size:13px; }
+    .activity { width:128px; display:flex; align-items:center; justify-content:center; gap:5px; }
+    .activity i { display:block; width:14px; height:2px; background:var(--color-accent); animation:pulse 1.4s var(--ease) infinite alternate; }
+    .activity i:nth-child(2),.activity i:nth-child(6){animation-delay:-.25s}.activity i:nth-child(3),.activity i:nth-child(5){animation-delay:-.5s}.activity i:nth-child(4){animation-delay:-.75s}
+    .marker { display:inline-flex; align-items:center; gap:7px; color:var(--color-text-secondary); font:600 10px/16px var(--font-mono); letter-spacing:.04em; text-transform:uppercase; }
+    .marker::before { content:""; width:8px; height:8px; border:1px solid var(--color-border-strong); }
+    .marker.practice::before { border-radius:50%; background:repeating-linear-gradient(135deg,transparent 0 2px,var(--color-unmeasured) 2px 3px); }
+    .practice-copy { display:grid; gap:1px; }
+    .practice-copy small { color:var(--color-text-tertiary); font-size:10px; }
+    .transcript-layout { width:100%; display:grid; grid-template-columns:minmax(0,1.65fr) minmax(300px,.75fr); gap:32px; align-items:start; }
+    .transcript { view-transition-name:transcript; max-height:min(56vh,520px); overflow-y:auto; border-left:1px solid var(--color-border-default); }
+    .transcript-header { position:sticky; top:0; display:flex; align-items:center; gap:12px; padding:0 0 14px 24px; border-bottom:1px solid var(--color-border-subtle); background:var(--color-background-base); }
+    .transcript-header strong,.transcript-header span { display:block; }
+    .transcript-header strong { font-size:13px; }
+    .transcript-header span { color:var(--color-text-tertiary); font-size:11px; }
+    .transcript-header .button { margin-left:auto; }
+    .transcript-body { margin:0; padding:0 0 0 24px; }
+    .turn { padding:18px 0; border-bottom:1px solid var(--color-border-subtle); }
+    .turn dt { margin-bottom:6px; color:var(--color-text-tertiary); font:600 10px/14px var(--font-mono); text-transform:uppercase; letter-spacing:.05em; }
+    .turn dd { margin:0; color:var(--color-text-secondary); font-size:15px; line-height:1.7; }
+    .scrim { min-height:100dvh; display:grid; place-items:center; padding:24px; background:color-mix(in srgb,var(--color-background-sunken) 76%,transparent); }
+    .dialog { view-transition-name:end-dialog; width:min(100%,440px); padding:24px; border:1px solid var(--color-border-strong); border-radius:10px; background:var(--color-background-overlay); box-shadow:var(--shadow-overlay); }
+    .dialog h1 { margin:0 0 8px; font-size:20px; line-height:1.3; }
+    .dialog p { margin:0; color:var(--color-text-secondary); }
+    .dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:24px; }
+.springboot
+    .failure { width:min(100%,880px); margin-inline:auto; display:grid; gap:24px; }
+    .banner { display:flex; align-items:flex-start; gap:12px; padding:14px 0; border-block:1px solid color-mix(in srgb,var(--color-danger) 45%,var(--color-border-default)); }
+    .banner-mark { flex:none; width:18px; height:18px; display:grid; place-items:center; margin-top:3px; border:1px solid var(--color-danger); color:var(--color-danger); font:700 10px/1 var(--font-mono); }
+    .banner strong,.banner span { display:block; }
+    .banner strong { color:var(--color-danger); font-size:14px; }
+    .banner span { margin-top:3px; color:var(--color-text-secondary); font-size:14px; }
+    .saved-answer { padding:18px; border:1px solid var(--color-border-default); background:var(--color-background-sunken); }
+    .saved-answer h2 { margin:0 0 8px; color:var(--color-text-tertiary); font:600 10px/14px var(--font-mono); text-transform:uppercase; letter-spacing:.05em; }
+    .saved-answer p { margin:0; color:var(--color-text-secondary); font-size:15px; line-height:1.7; }
+    .failure-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .terminal { width:min(100%,640px); margin:auto; }
+    .terminal.center { text-align:center; }
+    .terminal.interrupted { padding:24px 0; border-top:1px solid var(--color-border-strong); }
+    .terminal h1 { margin:0; font-size:clamp(32px,5vw,48px); line-height:1.18; letter-spacing:-.035em; font-weight:560; }
+    .terminal p { margin:14px 0 0; color:var(--color-text-secondary); font-size:18px; line-height:1.6; }
+    .terminal-actions { margin-top:28px; }
+    ::view-transition-group(room-header),::view-transition-group(room-composer){animation-duration:160ms}
+    ::view-transition-old(live-prompt){animation:prompt-out 140ms ease-in both}
+    ::view-transition-new(live-prompt){animation:prompt-in 240ms var(--ease) 40ms both}
+    ::view-transition-new(transcript){animation:panel-in 220ms var(--ease) both}
+    ::view-transition-new(end-dialog){animation:dialog-in 220ms var(--ease) both}
+    @keyframes prompt-out{to{opacity:0;transform:translateY(-6px)}}
+    @keyframes prompt-in{from{opacity:0;transform:translateY(8px)}}
+    @keyframes panel-in{from{opacity:0;transform:translateX(8px)}}
+    @keyframes dialog-in{from{opacity:0;transform:translateY(8px) scale(.985)}}
+    @keyframes pulse{from{opacity:.28;transform:scaleX(.7)}to{opacity:1;transform:scaleX(1)}}
+    @media (max-width:720px) {
+      .room-header { min-height:60px; gap:12px; padding-inline:20px; }
+      .context { display:none; }
+      .header-actions { gap:2px; }
+      .button { padding-inline:10px; }
+      .room-stage { align-items:start; padding:48px 20px; }
+      .prompt { padding:28px 22px; }
+      .prompt blockquote { font-size:clamp(26px,8vw,36px); line-height:1.3; }
+      .composer { padding:0 20px 24px; }
+      .answering textarea { min-height:42vh; }
+      .transcript-layout { grid-template-columns:1fr; gap:24px; }
+      .transcript { max-height:36vh; }
+      .transcript-header,.transcript-body { padding-left:16px; }
+      .dialog-actions { flex-direction:column-reverse; }
+      .dialog-actions .button { width:100%; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      *,*::before,*::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; }
+      .activity i { opacity:.7!important; transform:none!important; }
+      ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*) { animation:none!important; }
+    }
+  </style>
+</head>
+<body data-state="idle">
+  <section class="view" data-state="idle">
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="focus"><section class="prompt" role="status" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section></div></main>
+      <form class="composer" data-submit><div class="answer-field"><label for="idle-answer">Your answer</label><textarea id="idle-answer" name="answer" data-answer data-begins-answering></textarea></div><div class="composer-actions"><button class="button primary" type="submit">Submit <kbd class="shortcut">⌘ ↵</kbd></button></div></form>
+    </article>
+  </section>
+
+  <section class="view" data-state="answering" hidden>
+    <article class="room answering">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage start"><div class="focus"><section class="prompt" role="status" aria-live="polite" aria-atomic="true"><blockquote>How would you keep delivery reliable when a regional provider fails?</blockquote></section></div></main>
+      <form class="composer" data-submit><div class="answer-field"><label for="long-answer">Your answer</label><textarea id="long-answer" name="answer" data-answer>I would separate accepting a notification from delivering it. The write path validates the request, assigns an idempotency key, and appends an immutable delivery intent to a durable log before returning.
+
+Regional workers consume that log and route by channel, provider health, user preference, and regulatory boundary. Each attempt records a lease and outcome so a worker crash cannot create an unbounded duplicate.
+
+For provider failure, I would trip a regional circuit, preserve ordering within the user partition, and move eligible traffic to a contracted secondary. Queue age, not retry count, determines when the incident path escalates.</textarea></div><div class="composer-actions"><button class="button primary" type="submit">Submit <kbd class="shortcut">⌘ ↵</kbd></button></div></form>
+    </article>
+  </section>
+
+  <section class="view" data-state="waiting" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage waiting"><div class="waiting-status" role="status" aria-live="polite"><span class="activity" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Interviewer is responding</span></div></main><footer></footer></article>
+  </section>
+
+  <section class="view" data-state="probe" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage"><div class="focus"><section class="prompt" role="status" aria-live="polite" aria-atomic="true"><span class="follow-up">Follow-up</span><blockquote>You named the consistency trade-off. What breaks first when the primary region is unavailable?</blockquote></section></div></main><form class="composer" data-submit><div class="answer-field"><label forgroep="probe-answer">Your answer</label><textarea id="probe-answer" name="answer" data-answer></textarea></div><div class="composer-actions"><button class="button primary" type="submit">Submit <kbd class="shortcut">⌘ ↵</kbd></button></div></form></article>
+  </section>
+
+  <section class="view" data-state="transcript" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions" aria-label="Session actions"><button class="button secondary" type="button" data-close-transcript aria-expanded="true">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage start"><div class="transcript-layout"><section class="prompt" role="status" aria-live="polite" aria-atomic="true"><span class="follow-up">Follow-up</span><blockquote>Where does idempotency live when delivery crosses provider boundaries?</blockquote></section><aside class="transcript" aria-label="Interview transcript reference"><header class="transcript-header"><div><strong>Transcript</strong><span>Reference</span></div><button class="button" type="button" data-close-transcript data-autofocus aria-label="Close transcript">Close <kbd class="shortcut">Esc</kbd></button></header><dl class="transcript-body"><div class="turn"><dt>Interviewer</dt><dd>Design a notification system that can deliver time-sensitive messages to millions of users.</dd></div><div class="turn"><dt>You</dt><dd>I would separate accepting a notification from delivering it. The write path appends an immutable delivery intent before returning.</dd></div><div class="turn"><dt>Interviewer</dt><dd>How would you keep delivery reliable when a regional provider fails?</dd></div><div class="turn"><dt>You</dt><dd>Regional workers route by channel, provider health, user preference, and regulatory boundary. Each attempt records a lease and outcome.</dd></div></dl></aside></div></main><form class="composer" data-submit><div class="answer-field"><label for="transcript-answer">Your answer</label><textarea id="transcript-answer" name="answer" data-answer></textarea></div><div class="composer-actions"><button class="button primary" type="submit">Submit <kbd class="shortcut">⌘ ↵</kbd></button></div></form></article>
+  </section>
+
+  <section class="view" data-state="ending" hidden>
+    <div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="end-title" aria-describedby="end-copy"><h1 id="end-title">End this session?</h1><p id="end-copy">This interview will be evaluated as partial and excluded from the readiness verdict.</p><div class="dialog-actions"><button class="button secondary" type="button" data-keep-working data-autofocus>Keep working</button><button class="button danger" type="button" data-go="complete">End session</button></div></section></div>
+  </section>
+
+  <section class="view" data-state="complete" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span></header><main class="room-stage waiting"><section class="terminal center" role="status" aria-live="polite"><h1>This interview is complete.</h1><p>Your report is being prepared.</p><span class="activity" aria-hidden="true" style="margin:32px auto 0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></section></main><footer></footer></article>
+  </section>
+
+  <section class="view" data-state="practice" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="practice-copy"><span class="marker practice">Practice</span><small>Excluded from Readiness Verdict</small></div><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage"><div class="focus"><section class="prompt" role="status" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section></div></main><form class="composer" data-submit><div class="answer-field"><label for="practice-answer">Your answer</label><textarea id="practice-answer" name="answer" data-answer></textarea></div><div class="composer-actions"><button class="button primary" type="submit">Submit <kbd class="shortcut">⌘ ↵</kbd></button></div></form></article>
+  </section>
+
+  <section class="view" data-state="provider-unavailable" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage start"><div class="failure"><div class="banner" role="alert"><span class="banner-mark" aria-hidden="true">!</span><div><strong>The interviewer is temporarily unavailable.</strong><span>Your answer is saved. Retry now, or end this session.</span></div></div><section class="saved-answer"><h2>Saved answer</h2><p>I would separate accepting a notification from delivering it. Regional workers consume the durable log and route by provider health, user preference, and regulatory boundary.</p></section><div class="failure-actions"><button class="button primary" type="button" data-go="probe">Retry</button><button class="button danger" type="button" data-go="ending">End session</button></div></div></main><footer></footer></article>
+  </section>
+
+  <section class="view" data-state="quota-exhausted" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage start"><div class="failure"><div class="banner" role="alert"><span class="banner-mark" aria-hidden="true">!</span><div><strong>The interviewer cannot continue yet.</strong><span>Your answer is saved. Try again after the usage limit resets.</span></div></div><section class="saved-answer"><h2>Saved answer</h2><p>I would separate accepting a notification from delivering it. Regional workers consume the durable log and route by provider health, user preference, and regulatory boundary.</p></section><div class="failure-actions"><button class="button secondary" type="button" disabled>Retry later</button><button class="button danger" type="button" data-go="ending">End session</button></div></div></main><footer></footer></article>
+  </section>
+
+  <section class="view" data-state="unusable-response" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><div class="context"><span>System design</span><span>Realistic</span><span>Long</span></div><nav class="header-actions"><button class="button" type="button" data-go="transcript">Transcript</button><button class="button" type="button" data-go="ending">End</button></nav></header><main class="room-stage start"><div class="failure"><div class="banner" role="alert"><span class="banner-mark" aria-hidden="true">!</span><div><strong>The interviewer did not produce a usable response.</strong><span>Your answer is saved. Retry to continue from here.</span></div></div><section class="saved-answer"><h2>Saved answer</h2><p>I would separate accepting a notification from delivering it. Regional workers consume the durable log and route by provider health, user preference, and regulatory boundary.</p></section><div class="failure-actions"><button class="button primary" type="button" data-go="probe">Retry</button><button class="button danger" type="button" data-go="ending">End session</button></div></div></main><footer></footer></article>
+  </section>
+
+  <section class="view" data-state="expired" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span></header><main class="room-stage"><section class="terminal interrupted" role="status"><h1>This session has expired.</h1><p>The room closed after 30 minutes of silence and cannot be resumed. If you answered enough, the interview may still be evaluated as partial.</p><div class="terminal-actions"><button class="button primary" type="button" data-go="idle">Return to Loop</button></div></section></main><footer></footer></article>
+  </section>
+
+  <script>
+    (() => {
+      const views = new Map([...document.querySelectorAll('[data-state].view')].map(view => [view.dataset.state, view]));
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let current = 'idle';
+      let returnState = 'probe';
+      let responseTimer;
+
+      function writeHash(state, mode) {
+        try {
+          const url = `${location.pathname}${location.search}#${state}`;
+          if (mode === 'replace') history.replaceState({ state }, '', url);
+          else history.pushState({ state }, '', url);
+        } catch (_) {}
+      }
+
+      function commit(state) {
+        views.forEach((view, key) => { view.hidden = key !== state; });
+        document.body.dataset.state = state;
+        current = state;
+      }
+
+      function focusState(state) {
+        const view = views.get(state);
+        const target = view?.querySelector('[data-autofocus]');
+        if (target) requestAnimationFrame(() => target.focus());
+      }
+
+      function show(state, options = {}) {
+        if (!views.has(state)) state = 'idle';
+        clearTimeout(responseTimer);
+        const change = () => commit(state);
+        if (document.startViewTransition && !reduceMotion.matches && current !== state) {
+          document.startViewTransition(change).finished.then(() => focusState(state)).catch(() => focusState(state));
+        } else {
+          change();
+          focusState(state);
+        }
+        if (options.history !== false) writeHash(state, options.replace ? 'replace' : 'push');
+        if (state === 'waiting' && options.follow) responseTimer = setTimeout(() => show('probe'), 1800);
+      }
+
+      function copyAnswer(value) {
+        document.querySelectorAll('[data-answer]').forEach(field => { if (field.value !== value) field.value = value; });
+      }
+
+      document.addEventListener('click', event => {
+        const trigger = event.target.closest('[data-go]');
+        if (trigger) {
+          if (trigger.dataset.go === 'transcript') returnState = ['idle','answering','probe','practice'].includes(current) ? current : 'probe';
+          if (trigger.dataset.go === 'ending') returnState = ['idle','answering','probe','practice','transcript'].includes(current) ? current : 'probe';
+          show(trigger.dataset.go);
+          return;
+        }
+        if (event.target.closest('[data-close-transcript]')) show(returnState);
+        if (event.target.closest('[data-keep-working]')) show(returnState);
+      });
+
+      document.addEventListener('input', event => {
+        if (!event.target.matches('[data-answer]')) return;
+        copyAnswer(event.target.value);
+        if (event.target.matches('[data-begins-answering]')) {
+          show('answering');
+          const field = views.get('answering').querySelector('[data-answer]');
+          requestAnimationFrame(() => { field.focus(); field.setSelectionRange(field.value.length, field.value.length); });
+        }
+      });
+
+      document.addEventListener('submit', event => {
+        if (!event.target.matches('[data-submit]')) return;
+        event.preventDefault();
+        const field = event.target.querySelector('[data-answer]');
+        if (field) copyAnswer(field.value);
+        show('waiting', { follow:true });
+      });
+
+      document.addEventListener('keydown', event => {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+          const form = views.get(current)?.querySelector('[data-submit]');
+          if (form) { event.preventDefault(); form.requestSubmit(); }
+        }
+        if (event.key === 'Escape' && current === 'transcript') show(returnState);
+        if (event.key === 'Escape' && current === 'ending') show(returnState);
+      });
+
+      addEventListener('popstate', () => show(location.hash.slice(1) || 'idle', { history:false }));
+      show(location.hash.slice(1) || 'idle', { history:false, replace:true });
+    })();
+  </script>
+</body>
+</html>
