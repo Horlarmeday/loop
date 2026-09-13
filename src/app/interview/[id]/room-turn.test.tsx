@@ -148,6 +148,49 @@ describe('Room — taking a turn', () => {
     expect(document.body.textContent).not.toMatch(/\d+\s*(second|minute|s\b)/i);
   });
 
+  it('holds the quota lockout against the composer, not just the banner', async () => {
+    // Regression: the banner disabled its own Retry on a 429, but the composer
+    // stayed mounted with a live Submit, so ⌘↵ and the button both reached the
+    // exhausted provider anyway — the lockout was decoration.
+    const onSubmit = vi.fn().mockRejectedValue(new TurnFailed(toFailure(429)!));
+    render(<Room view={view} onSubmit={onSubmit} />);
+
+    await answer('An answer.');
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    // The keyboard path is the one that bypassed the disabled button.
+    await userEvent.type(
+      screen.getByLabelText('Your answer'),
+      '{Meta>}{Enter}{/Meta}',
+    );
+    expect(screen.getByRole('button', { name: /Submit/ })).toBeDisabled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('never tells the user a failed answer was saved', async () => {
+    // The turn is not persisted on any failure path — the service rethrows
+    // before writing the candidate message — so "saved" invited the user to
+    // leave and lose it.
+    for (const status of [503, 429, 502]) {
+      const onSubmit = vi
+        .fn()
+        .mockRejectedValue(new TurnFailed(toFailure(status)!));
+      const { unmount } = render(<Room view={view} onSubmit={onSubmit} />);
+
+      await answer('An answer.');
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toBeInTheDocument(),
+      );
+
+      expect(screen.getByRole('alert').parentElement?.textContent).not.toMatch(
+        /saved/i,
+      );
+
+      unmount();
+    }
+  });
+
   it('treats an empty response as a failure rather than crashing the room', async () => {
     // Regression: Room dereferenced the resolved turn directly, so a handler
     // that resolved undefined threw inside the state updater and took the whole

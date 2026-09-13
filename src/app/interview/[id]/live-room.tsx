@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
 import { Room } from './room';
 import { toFailure, type RoomFailure } from './use-room';
@@ -20,15 +20,8 @@ export class TurnFailed extends Error {
  * above it stays a server component.
  */
 export function LiveRoom({ view }: { view: RoomView }) {
-  // ! An in-flight turn is held so a second submit cannot start one. The submit
-  // ! button is disabled while waiting, but ⌘↵ reaches the form directly.
-  const pending = useRef(false);
-
   const submitAnswer = useCallback(
     async (answer: string): Promise<TurnView> => {
-      if (pending.current) throw new TurnFailed(toFailure(503)!);
-      pending.current = true;
-
       try {
         const response = await fetch(
           `/api/sessions/${view.sessionId}/messages`,
@@ -52,8 +45,6 @@ export function LiveRoom({ view }: { view: RoomView }) {
         // A dropped connection is indistinguishable from an unavailable
         // provider from in here, and both are worth retrying.
         throw new TurnFailed(toFailure(503)!);
-      } finally {
-        pending.current = false;
       }
     },
     [view.sessionId],

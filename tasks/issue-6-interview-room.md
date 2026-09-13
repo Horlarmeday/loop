@@ -888,3 +888,66 @@ prettier --check clean
 ```
 
 Still no browser verification — that remains §6, unchanged by these fixes.
+
+---
+
+## Review fixes — second pre-merge code review
+
+Three findings from a review of the branch against `main`. Two were real defects
+with regression tests confirmed to fail against the pre-fix code; the third was
+my own misdiagnosis, corrected below rather than quietly dropped.
+
+**1. The failure banner promised an answer was saved when nothing was persisted.**
+`FAILURE_COPY` told the user "Your answer is saved" on all three failure kinds.
+On none of those paths is it true: `advanceInterviewSession` rethrows
+`ModelUnavailableError` (429/503) before any write, and on `ModelResponseError`
+(502) persists token usage only — never the candidate message. The answer lived
+solely in React state, so it survived a Retry click but not a reload, a closed
+tab or a navigation. The quota copy made it worst by inviting the user to leave
+and "try again after the usage limit resets", a wait of unknown length. Copy now
+says "still here", and the quota variant names the actual constraint — "only
+while this tab stays open". Persisting the draft to `sessionStorage` would have
+made the original wording honest and was the alternative considered; it is more
+mechanism than this slice needs, and the user is better served by a true
+sentence than by a durable draft they were not told about.
+
+**2. The quota lockout did not hold against the composer.** On a 429 the banner
+disables its own Retry, but `room.tsx` only unmounts the `Composer` for terminal
+and `waiting` phases — after a 429 the phase is `answering`, so Submit stayed
+live and ⌘↵ reached the exhausted provider anyway. `Composer` already accepted a
+`disabled` prop wired to both textarea and button; it was simply never passed.
+Now passed, and `submitTurn` refuses a non-retryable failure at the top, so the
+lockout holds for the keyboard path too — the button alone would have been
+decoration. Two controls no longer disagree on screen.
+
+**3. The double-submit guard — I was wrong, and the test caught me.** I reported
+that `LiveRoom`'s `pending` ref rejected concurrent submits with a fabricated
+`toFailure(503)`, painting a provider-outage banner over a healthy room. The
+misattribution was real, but the path was not: both `submitTurn` callers are
+gated on `phase !== 'waiting'` (the composer unmounts, and `Stage` returns
+`WaitingIndicator` before the banner's Retry is reachable), and `beginTurn()`
+sets `waiting` synchronously before the `await`. The guard was unreachable. I
+found this by reverting the fix and watching my own regression test pass against
+the pre-fix code — it proved nothing, so it was deleted rather than kept as
+decoration. The `pending` ref is still gone: it was dead code whose failure mode
+was a lie about the cause. The `waiting` check now lives in `room.tsx`, where
+phase is owned, stated as an invariant rather than as a bug fix.
+
+### Testing evidence
+
+Each surviving regression test was verified by reverting its fix and confirming
+the test goes red:
+
+- quota lockout — fails with `expect(Submit).toBeDisabled()` against the
+  unguarded composer
+- banner copy — fails on `/saved/i` matching "Your answer is saved. Retry now…"
+
+```
+pnpm test        18 files, 208 passed (was 206)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
+
+Still no browser verification — §6 remains open, unchanged by these fixes. The
+copy change in particular is the kind that should be read on screen before merge.

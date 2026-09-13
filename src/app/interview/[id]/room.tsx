@@ -63,6 +63,18 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
     async (answer: string) => {
       if (!onSubmit || answer.trim().length === 0) return;
 
+      // ! A non-retryable failure (429) locks the turn: the banner disables its
+      // ! own Retry, but the composer stays mounted and editable, so Submit and
+      // ! ⌘↵ still reached the exhausted provider. The lockout has to hold here
+      // ! too, or the disabled button is decoration.
+      if (state.failure && !state.failure.retryable) return;
+
+      // ! Belt and braces: both callers are already unmounted during `waiting`,
+      // ! so this cannot currently fire. It states the invariant where phase is
+      // ! owned, so a future caller that is not unmounted cannot start a second
+      // ! turn — and it is why LiveRoom needs no guard of its own.
+      if (state.phase === 'waiting') return;
+
       room.beginTurn();
       try {
         const turn = await onSubmit(answer);
@@ -82,7 +94,7 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
         );
       }
     },
-    [onSubmit, room],
+    [onSubmit, room, state.failure, state.phase],
   );
   const terminal =
     state.phase === 'complete' ||
@@ -141,6 +153,7 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
       {terminal || state.phase === 'waiting' ? null : (
         <Composer
           draft={state.draft}
+          disabled={state.failure ? !state.failure.retryable : false}
           onDraftChange={room.setDraft}
           onSubmit={() => submitTurn(state.draft)}
         />

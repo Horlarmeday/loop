@@ -275,18 +275,23 @@ export function EndSessionDialog({
   );
 }
 
+// ! "Still here", never "saved". A failed turn is not persisted — the service
+// ! rethrows before writing the candidate message — so the answer lives only in
+// ! this tab. Telling the user it was saved invited them to leave and lose it,
+// ! which the quota copy made worst by naming a wait of unknown length.
 const FAILURE_COPY: Record<FailureKind, { title: string; detail: string }> = {
   'provider-unavailable': {
     title: 'The interviewer is temporarily unavailable.',
-    detail: 'Your answer is saved. Retry now, or end this session.',
+    detail: 'Your answer is still here. Retry now, or end this session.',
   },
   'quota-exhausted': {
     title: 'The interviewer cannot continue yet.',
-    detail: 'Your answer is saved. Try again after the usage limit resets.',
+    detail:
+      'Your answer is still here, but only while this tab stays open. Retry once the usage limit resets.',
   },
   'unusable-response': {
     title: 'The interviewer did not produce a usable response.',
-    detail: 'Your answer is saved. Retry to continue from here.',
+    detail: 'Your answer is still here. Retry to continue from here.',
   },
 };
 
