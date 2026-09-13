@@ -38,7 +38,8 @@ const TOPIC_LABELS: Record<string, string> = {
 export interface RoomProps {
   view: RoomView;
   onSubmit?: (answer: string) => void;
-  onEnd?: () => void;
+  /** Rejects if the session could not be ended; the room stays live. */
+  onEnd?: () => void | Promise<void>;
 }
 
 /**
@@ -52,7 +53,10 @@ export interface RoomProps {
 export function Room({ view, onSubmit, onEnd }: RoomProps) {
   const room = useRoom(view);
   const { state, toggleTranscript, setEndDialogOpen } = room;
-  const terminal = state.phase === 'complete' || state.phase === 'expired';
+  const terminal =
+    state.phase === 'complete' ||
+    state.phase === 'failed' ||
+    state.phase === 'expired';
 
   // ! Esc closes the transcript. The dialog owns its own Esc, so this defers
   // ! while it is open rather than closing both at once.
@@ -100,7 +104,10 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
         <Stage room={room} />
       </main>
 
-      {terminal || state.failure || state.phase === 'waiting' ? null : (
+      {/* ! The composer survives a failure. Unmounting it froze the answer the
+          ! banner claimed to have saved: the user could neither revise it before
+          ! retrying nor do anything at all on a non-retryable 429. */}
+      {terminal || state.phase === 'waiting' ? null : (
         <Composer
           draft={state.draft}
           onDraftChange={room.setDraft}
@@ -110,10 +117,19 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
 
       <EndSessionDialog
         open={state.endDialogOpen}
+        pending={state.endPending}
+        failed={state.endFailed}
         onDismiss={() => setEndDialogOpen(false)}
-        onConfirm={() => {
-          room.endSession();
-          onEnd?.();
+        onConfirm={async () => {
+          // ! The server decides. Transitioning first meant a failed end left
+          // ! the room asserting the interview was over when it was still ACTIVE.
+          room.beginEnd();
+          try {
+            await onEnd?.();
+            room.endSession();
+          } catch {
+            room.failEnd();
+          }
         }}
       />
     </div>
@@ -123,23 +139,16 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
 function Stage({ room }: { room: ReturnType<typeof useRoom> }) {
   const { state } = room;
 
-  if (state.phase === 'complete' || state.phase === 'expired') {
+  if (
+    state.phase === 'complete' ||
+    state.phase === 'failed' ||
+    state.phase === 'expired'
+  ) {
     return <TerminalState phase={state.phase} />;
   }
 
   if (state.phase === 'waiting') {
     return <WaitingIndicator />;
-  }
-
-  if (state.failure) {
-    return (
-      <FailureBanner
-        failure={state.failure}
-        savedAnswer={state.draft}
-        onRetry={() => room.beginTurn()}
-        onEnd={() => room.setEndDialogOpen(true)}
-      />
-    );
   }
 
   const prompt = state.prompt ? (
@@ -149,10 +158,24 @@ function Stage({ room }: { room: ReturnType<typeof useRoom> }) {
     />
   ) : null;
 
+  // ! A banner over a live room, not a replacement screen: the question stays
+  // ! lit and the composer below stays editable, so the failure is something
+  // ! that happened to the turn rather than a wall in front of the interview.
+  const banner = state.failure ? (
+    <FailureBanner
+      failure={state.failure}
+      onRetry={() => room.beginTurn()}
+      onEnd={() => room.setEndDialogOpen(true)}
+    />
+  ) : null;
+
   if (state.transcriptOpen) {
     return (
       <div className="grid w-full items-start gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(18.75rem,0.75fr)]">
-        {prompt}
+        <div className="grid gap-6">
+          {banner}
+          {prompt}
+        </div>
         <TranscriptPanel
           turns={state.transcript}
           onClose={room.toggleTranscript}
@@ -161,7 +184,12 @@ function Stage({ room }: { room: ReturnType<typeof useRoom> }) {
     );
   }
 
-  return <div className="mx-auto w-full max-w-[55rem]">{prompt}</div>;
+  return (
+    <div className="mx-auto grid w-full max-w-[55rem] gap-6">
+      {banner}
+      {prompt}
+    </div>
+  );
 }
 
 /**

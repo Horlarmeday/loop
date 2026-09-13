@@ -1,7 +1,7 @@
 import { parseInterviewState } from './machine';
 import type { SessionConfig } from '@/lib/session/types';
 
-export type RoomStatus = 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
+export type RoomStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'EXPIRED';
 
 export interface RoomTurn {
   id: string;
@@ -90,12 +90,19 @@ function isFollowUpPrompt(rawState: unknown): boolean {
 }
 
 /**
- * A session that died rather than finishing reads as expired, so the room can
+ * A session that died rather than finishing reads as FAILED, so the room can
  * tell an interrupted interview from a completed one (Pass 2 §7j). All endings
  * otherwise look identical — the reason is never surfaced.
+ *
+ * ! FAILED is not folded into EXPIRED. SessionStatus is ACTIVE | COMPLETED |
+ * ! FAILED and there is no idle-timeout mechanism, so every session reaching
+ * ! the non-active branch today died mid-turn. Mapping it to EXPIRED made the
+ * ! room tell the user their session "closed after 30 minutes of silence" —
+ * ! false in all three clauses, and it blamed the user for a fault the system
+ * ! hit. EXPIRED stays reserved for a real expiry mechanism.
  */
 function toRoomStatus(status: string): RoomStatus {
   if (status === 'ACTIVE') return 'ACTIVE';
   if (status === 'COMPLETED') return 'COMPLETED';
-  return 'EXPIRED';
+  return 'FAILED';
 }

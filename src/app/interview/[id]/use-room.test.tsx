@@ -162,16 +162,52 @@ describe('useRoom', () => {
     act(() => result.current.setEndDialogOpen(true));
     expect(result.current.state.endDialogOpen).toBe(true);
 
+    act(() => result.current.beginEnd());
+    expect(result.current.state.endPending).toBe(true);
+
     act(() => result.current.endSession());
     expect(result.current.state.phase).toBe('complete');
     expect(result.current.state.endDialogOpen).toBe(false);
+    expect(result.current.state.endPending).toBe(false);
   });
 
-  it('opens a finished session as complete and a dead one as expired', () => {
+  it('stays live when the end fails, so the room is not falsely terminal', () => {
+    const { result } = renderHook(() => useRoom(view));
+
+    act(() => result.current.setDraft('A half-written answer.'));
+    act(() => result.current.setEndDialogOpen(true));
+    act(() => result.current.beginEnd());
+    act(() => result.current.failEnd());
+
+    // The session is still ACTIVE on the server; claiming otherwise stranded
+    // the user on "your report is being prepared" with no way back.
+    expect(result.current.state.phase).toBe('answering');
+    expect(result.current.state.endPending).toBe(false);
+    expect(result.current.state.endFailed).toBe(true);
+    expect(result.current.state.endDialogOpen).toBe(true);
+    expect(result.current.state.draft).toBe('A half-written answer.');
+  });
+
+  it('clears a stale end failure when the dialog is reopened', () => {
+    const { result } = renderHook(() => useRoom(view));
+
+    act(() => result.current.setEndDialogOpen(true));
+    act(() => result.current.failEnd());
+    expect(result.current.state.endFailed).toBe(true);
+
+    act(() => result.current.setEndDialogOpen(false));
+    act(() => result.current.setEndDialogOpen(true));
+    expect(result.current.state.endFailed).toBe(false);
+  });
+
+  it('opens a finished session as complete and a dead one as failed', () => {
     const done = renderHook(() => useRoom({ ...view, status: 'COMPLETED' }));
     expect(done.result.current.state.phase).toBe('complete');
 
-    const dead = renderHook(() => useRoom({ ...view, status: 'EXPIRED' }));
-    expect(dead.result.current.state.phase).toBe('expired');
+    const dead = renderHook(() => useRoom({ ...view, status: 'FAILED' }));
+    expect(dead.result.current.state.phase).toBe('failed');
+
+    const stale = renderHook(() => useRoom({ ...view, status: 'EXPIRED' }));
+    expect(stale.result.current.state.phase).toBe('expired');
   });
 });

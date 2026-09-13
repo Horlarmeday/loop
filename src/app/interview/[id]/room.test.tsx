@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { FailureBanner } from './components';
 import { Room } from './room';
 import type { RoomView } from '@/lib/interview/session-view';
 
@@ -168,6 +169,42 @@ describe('Room', () => {
     expect(screen.getByRole('button', { name: /Submit/ })).toBeDisabled();
   });
 
+  // The room never calls failTurn itself yet — onSubmit is unwired — so the
+  // banner is exercised through its own contract rather than through the UI.
+  describe('FailureBanner', () => {
+    it('does not restate the answer, which now stays editable in the composer', () => {
+      render(
+        <FailureBanner
+          failure={{ kind: 'provider-unavailable', retryable: true }}
+          onRetry={vi.fn()}
+          onEnd={vi.fn()}
+        />,
+      );
+
+      // The read-only copy was the reason the draft could not be revised.
+      expect(screen.queryByText('Saved answer')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /temporarily unavailable/i,
+      );
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    });
+
+    it('offers no retry on an exhausted quota, but still a way out', () => {
+      render(
+        <FailureBanner
+          failure={{ kind: 'quota-exhausted', retryable: false }}
+          onRetry={vi.fn()}
+          onEnd={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Retry later' })).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: 'End session' }),
+      ).toBeInTheDocument();
+    });
+  });
+
   it('marks a practice session while it runs, across phases', async () => {
     render(<Room view={{ ...view, practice: true }} />);
 
@@ -202,13 +239,50 @@ describe('Room', () => {
   });
 
   it('distinguishes an interrupted session from a finished one', () => {
-    render(<Room view={{ ...view, status: 'EXPIRED' }} />);
+    render(<Room view={{ ...view, status: 'FAILED' }} />);
 
-    expect(screen.getByText('This session has expired.')).toBeInTheDocument();
+    expect(
+      screen.getByText('This session ended unexpectedly.'),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText('This interview is complete.'),
     ).not.toBeInTheDocument();
     expectNothingForbidden();
+  });
+
+  it('never tells a crashed session it timed out, which is not what happened', () => {
+    render(<Room view={{ ...view, status: 'FAILED' }} />);
+
+    // There is no expiry mechanism; claiming silence blamed the user for a
+    // fault the system hit.
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/expired|30 minutes|silence/i);
+  });
+
+  it('does not go terminal when the session could not be ended', async () => {
+    const onEnd = vi.fn().mockRejectedValue(new Error('409'));
+    render(<Room view={view} onEnd={onEnd} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'End' }));
+    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+
+    expect(onEnd).toHaveBeenCalledTimes(1);
+
+    // Still running: the question, the composer and the way out all survive.
+    expect(
+      screen.queryByText('This interview is complete.'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Design cache invalidation across distributed caches.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /could not be ended\. It is still running/i,
+    );
+
+    // And the user can get back to answering.
+    await userEvent.click(screen.getByRole('button', { name: 'Keep working' }));
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End' })).toBeInTheDocument();
   });
 
   it('reaches the terminal state even though the question is still held', async () => {

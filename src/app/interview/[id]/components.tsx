@@ -231,10 +231,14 @@ export function TranscriptPanel({
 
 export function EndSessionDialog({
   open,
+  pending = false,
+  failed = false,
   onDismiss,
   onConfirm,
 }: {
   open: boolean;
+  pending?: boolean;
+  failed?: boolean;
   onDismiss: () => void;
   onConfirm: () => void;
 }) {
@@ -243,14 +247,27 @@ export function EndSessionDialog({
       open={open}
       onDismiss={onDismiss}
       title="End this session?"
-      description="This interview will be evaluated as partial and excluded from the readiness verdict."
+      description={
+        failed ? (
+          // ! Never the server's message verbatim. The user needs to know the
+          // ! interview is still running and their answers are intact.
+          <span role="alert" className="text-danger">
+            This session could not be ended. It is still running — try again, or
+            keep working.
+          </span>
+        ) : (
+          'This interview will be evaluated as partial and excluded from the readiness verdict.'
+        )
+      }
       actions={
         <>
+          {/* Dismiss stays live while the end is in flight: a hung request
+              must never trap the user in the dialog. */}
           <Button variant="secondary" data-autofocus onClick={onDismiss}>
             Keep working
           </Button>
-          <Button variant="danger" onClick={onConfirm}>
-            End session
+          <Button variant="danger" disabled={pending} onClick={onConfirm}>
+            {pending ? 'Ending…' : failed ? 'Try again' : 'End session'}
           </Button>
         </>
       }
@@ -279,19 +296,17 @@ const FAILURE_COPY: Record<FailureKind, { title: string; detail: string }> = {
  */
 export function FailureBanner({
   failure,
-  savedAnswer,
   onRetry,
   onEnd,
 }: {
   failure: RoomFailure;
-  savedAnswer: string;
   onRetry: () => void;
   onEnd: () => void;
 }) {
   const copy = FAILURE_COPY[failure.kind];
 
   return (
-    <div className="mx-auto grid w-full max-w-[55rem] gap-6">
+    <div className="grid gap-4">
       <div
         role="alert"
         className="flex items-start gap-3 border-y border-[color-mix(in_srgb,var(--color-danger)_45%,var(--color-border-default))] py-3.5"
@@ -309,17 +324,6 @@ export function FailureBanner({
           </span>
         </div>
       </div>
-
-      {savedAnswer ? (
-        <section className="border-border-default bg-background-sunken border p-4.5">
-          <h2 className="text-text-tertiary mb-2 font-mono text-[10px] leading-[14px] font-semibold tracking-wide uppercase">
-            Saved answer
-          </h2>
-          <p className="text-text-secondary m-0 text-[15px] leading-[1.7]">
-            {savedAnswer}
-          </p>
-        </section>
-      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {failure.retryable ? (
@@ -349,9 +353,35 @@ export function TerminalState({
   phase,
   onLeave,
 }: {
-  phase: Extract<RoomPhase, 'complete' | 'expired'>;
+  phase: Extract<RoomPhase, 'complete' | 'failed' | 'expired'>;
   onLeave?: () => void;
 }) {
+  if (phase === 'failed') {
+    return (
+      <section
+        role="status"
+        className="border-border-strong mx-auto w-full max-w-[40rem] border-t py-6"
+      >
+        <h1 className="text-[clamp(2rem,5vw,3rem)] leading-[1.18] font-[560] tracking-[-0.035em]">
+          This session ended unexpectedly.
+        </h1>
+        {/* ! No cause is named. The fault was the system's, and the turn cap
+            ! must stay invisible either way (Pass 2 §7g). */}
+        <p className="text-text-secondary mt-3.5 text-lg leading-relaxed">
+          The interview stopped before it finished and cannot be resumed. If you
+          answered enough, it may still be evaluated as partial.
+        </p>
+        {onLeave ? (
+          <div className="mt-7">
+            <Button variant="primary" onClick={onLeave}>
+              Return to Loop
+            </Button>
+          </div>
+        ) : null}
+      </section>
+    );
+  }
+
   if (phase === 'expired') {
     return (
       <section
