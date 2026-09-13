@@ -251,14 +251,13 @@ operable, and the room consumes them rather than re-minting markup.
 
 ### G2 — Route and shell · medium
 
-- [ ] `src/app/interview/[id]/page.tsx` — server component: fetch session, redirect
-      or render terminal states for non-`ACTIVE` sessions
-- [ ] Client component owning room state. **The room is the whole viewport** —
+- [x] `src/app/interview/[id]/page.tsx` — server component: fetches the session,
+      `notFound()` for missing/forbidden. Terminal-state *rendering* is G3's
+      state model; the route resolves `EXPIRED` vs `COMPLETED` via `toRoomView`
+- [x] Client component owning room state. **The room is the whole viewport** —
       not a panel in an app shell, no global nav (Pass 2 §3)
-- [ ] Theme: the export sets `data-theme="dark"` on `<html>`; `globals.css` already
-      defaults to system with a `data-theme` override. The room is dark by design
-      (`DESIGN.md` §3) — decide and record whether the room forces dark or follows
-      the shell, and make light legible either way since both themes are delivered
+- [x] Theme: **the room pins `data-theme="dark"` on its own container**, not on
+      `<html>` — decided and recorded in the Review
 
 ### G3 — State model · medium
 
@@ -604,6 +603,64 @@ npx tsc --noEmit clean
 pnpm lint        clean
 prettier --check clean
 ```
+
+### §4 G2 — Route and shell (complete)
+
+`/interview/[id]` exists: `page.tsx` (server) fetches the session and hands a
+projection to `room.tsx` (client), which is the full-viewport
+header / stage / composer grid. The build compiles it as a dynamic route.
+
+**`toRoomView` — one projection, two consumers.** B4 stripped the forbidden
+counters inline in the GET route. Writing the same strip again in the page would
+have been a second place for a counter to creep back, so the logic moved to
+`src/lib/interview/session-view.ts` with its own tests, and the route was
+refactored onto it. It is allow-list shaped: fields are opted in, never
+inherited, so a future column cannot arrive in the browser by default.
+
+*This mattered more than it looked.* Props handed to a client component are
+serialised into the RSC payload and readable in page source — the same leak B4
+closed on the JSON route, reachable by a different path. Passing the session row
+into `Room` would have shipped `turnCap`, `probesCount` and the rest straight to
+the browser while the JSON route stayed clean.
+
+**Theme decision: the room pins dark on its own container.** `data-theme="dark"`
+sits on the room's root element, not on `<html>`. `globals.css` scopes light to
+`:root[data-theme='light']` with a `prefers-color-scheme` default, so a
+room-scoped attribute makes the room dark by design (`DESIGN.md` §3) while the
+rest of the app still follows the system preference. Putting it on `<html>` would
+have made one screen dictate the shell's theme; putting it nowhere would have
+left the highest-attention screen rendering light on a light-mode machine.
+
+**Two defects, both caught by tooling rather than by tests passing.**
+
+*JSX inside try/catch.* The page originally returned `<Room …/>` from inside the
+`try`. ESLint's `react-hooks/error-boundaries` rejected it, correctly: React does
+not render at construction, so a render error escapes the catch and the
+`notFound()` branch would never see it. Now the fetch is caught and the JSX
+returns after the block.
+
+*The mocked barrel swallowed the real projection.* `route.test.ts` mocks
+`@/lib/interview` wholesale, so once the route imported `toRoomView` from the
+barrel the route received `undefined` and returned 500. Fixed with
+`vi.importActual` on `session-view` directly, deliberately wiring the **real**
+implementation into the mock factory — a stub would have made the
+forbidden-readout assertions vacuous, which is the opposite of what those tests
+are for.
+
+Two existing assertions were updated rather than worked around, because the
+projection renamed `config` to `context` on the wire: `body.config.topic` →
+`body.context.topic` in both the details test and the forbidden-readouts test.
+
+```
+pnpm test        15 files, 155 passed
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+pnpm build       compiles; /interview/[id] listed as dynamic
+```
+
+Still no browser verification — that remains §6, and G3/G4 have to land before
+there is a room worth looking at.
 
 ### Discovered limitations
 

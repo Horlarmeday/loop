@@ -1,0 +1,39 @@
+import { notFound } from 'next/navigation';
+import { getCurrentUser } from '@/lib/auth';
+import { getSessionWithConfig, toRoomView } from '@/lib/interview';
+import { SessionError } from '@/lib/session';
+import { Room } from './room';
+
+export const dynamic = 'force-dynamic';
+
+export default async function InterviewPage(props: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await props.params;
+  const user = await getCurrentUser();
+
+  // ! Project before handing anything to the client: props to a client
+  // ! component are serialised into the RSC payload and readable in page
+  // ! source, so passing the session row would leak the same counters the
+  // ! route strips ([[adr-0005]]).
+  //
+  // ! The fetch is caught, the JSX is not: an error thrown while rendering
+  // ! Room escapes a try/catch around it and belongs to an error boundary.
+  let view;
+  try {
+    view = toRoomView(await getSessionWithConfig(id, user.id));
+  } catch (error) {
+    if (
+      error instanceof SessionError &&
+      (error.code === 'NOT_FOUND' || error.code === 'FORBIDDEN')
+    ) {
+      // ! Someone else's session is not found, not forbidden: a 403 confirms
+      // ! the id exists.
+      notFound();
+    }
+
+    throw error;
+  }
+
+  return <Room view={view} />;
+}

@@ -26,12 +26,21 @@ class StateMachineError extends Error {
 
 const endInterviewSessionMock = vi.fn();
 
+// ! toRoomView is the real implementation, not a stub. It is the allow-list
+// ! deciding what may reach the browser, so the forbidden-readout tests below
+// ! would assert nothing against a fake. Imported from its own module, which
+// ! this factory does not mock.
+const { toRoomView } = await vi.importActual<
+  typeof import('@/lib/interview/session-view')
+>('@/lib/interview/session-view');
+
 vi.mock('@/lib/interview', () => ({
   createInterviewSession: createInterviewSessionMock,
   advanceInterviewSession: advanceInterviewSessionMock,
   endInterviewSession: endInterviewSessionMock,
   getSessionWithConfig: getSessionWithConfigMock,
   recordCandidateAnswer: recordCandidateAnswerMock,
+  toRoomView,
   StateMachineError,
 }));
 
@@ -181,8 +190,8 @@ describe('GET /api/sessions/[id] — forbidden readouts', () => {
     }
 
     // What the user chose still comes back, plus what the room renders.
-    expect(body.config.topic).toBe('system-design');
-    expect(body.config.length).toBe('quick');
+    expect(body.context.topic).toBe('system-design');
+    expect(body.context.length).toBe('quick');
     expect(body.prompt.content).toBe('Design cache invalidation.');
     expect(body.transcript).toHaveLength(2);
   });
@@ -428,7 +437,7 @@ describe('GET /api/sessions/[id]', () => {
     const body = await res.json();
     expect(body.sessionId).toBe('session-42');
     expect(body.status).toBe('ACTIVE');
-    expect(body.config.topic).toBe('system-design');
+    expect(body.context.topic).toBe('system-design');
   });
 
   it('maps a typed NOT_FOUND to 404 rather than matching message prose', async () => {
