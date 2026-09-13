@@ -1,7 +1,18 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 import type { RoomView } from '@/lib/interview/session-view';
+import {
+  Composer,
+  EndSessionDialog,
+  FailureBanner,
+  Prompt,
+  RoomHeader,
+  TerminalState,
+  TranscriptPanel,
+  WaitingIndicator,
+} from './components';
+import { useRoom } from './use-room';
 
 const STYLE_LABELS: Record<string, string> = {
   startup: 'Startup',
@@ -26,42 +37,131 @@ const TOPIC_LABELS: Record<string, string> = {
 
 export interface RoomProps {
   view: RoomView;
-  header?: ReactNode;
-  children?: ReactNode;
-  composer?: ReactNode;
+  onSubmit?: (answer: string) => void;
+  onEnd?: () => void;
 }
 
 /**
- * The room shell: a full-viewport grid of header / stage / composer.
+ * The room: a full-viewport grid of header / stage / composer.
  *
  * ! data-theme sits on the room rather than on <html>. The room is dark by
  * ! design (DESIGN.md §3) while the rest of the app still follows the system
  * ! preference, and globals.css scopes light to [data-theme='light'], so a
  * ! room-scoped attribute pins it without forcing the shell.
  */
-export function Room({ view, header, children, composer }: RoomProps) {
+export function Room({ view, onSubmit, onEnd }: RoomProps) {
+  const room = useRoom(view);
+  const { state, toggleTranscript, setEndDialogOpen } = room;
+  const terminal = state.phase === 'complete' || state.phase === 'expired';
+
+  // ! Esc closes the transcript. The dialog owns its own Esc, so this defers
+  // ! while it is open rather than closing both at once.
+  useEffect(() => {
+    if (!state.transcriptOpen || state.endDialogOpen) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') toggleTranscript();
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [state.transcriptOpen, state.endDialogOpen, toggleTranscript]);
+
   return (
     <div
       data-theme="dark"
-      data-practice={view.practice ? '' : undefined}
+      data-practice={state.practice ? '' : undefined}
       className="bg-background-base text-text-primary grid min-h-dvh grid-rows-[auto_minmax(0,1fr)_auto]"
     >
-      {header ?? <RoomHeaderPlaceholder view={view} />}
-      <main className="grid items-center px-6 py-10 sm:px-12 lg:px-16">
-        {children}
+      {/* ! Terminal states drop the controls: there is nothing left to end or
+          ! reveal, and the export shows the header bare. Keyed off phase, never
+          ! off a null prompt — the finished question stays on screen. */}
+      {terminal ? (
+        <header className="border-border-subtle flex min-h-16 items-center border-b px-5 py-2 sm:px-12 lg:px-16">
+          <span className="font-semibold tracking-tight">Loop</span>
+        </header>
+      ) : (
+        <RoomHeader
+          context={<SessionContext view={view} />}
+          practice={state.practice}
+          transcriptOpen={state.transcriptOpen}
+          onToggleTranscript={toggleTranscript}
+          onEnd={() => setEndDialogOpen(true)}
+        />
+      )}
+
+      <main
+        className={`grid px-5 py-10 sm:px-12 lg:px-16 ${
+          state.phase === 'waiting' || terminal
+            ? 'place-items-center'
+            : 'items-start'
+        }`}
+      >
+        <Stage room={room} />
       </main>
-      {composer}
+
+      {terminal || state.failure || state.phase === 'waiting' ? null : (
+        <Composer
+          draft={state.draft}
+          onDraftChange={room.setDraft}
+          onSubmit={() => onSubmit?.(state.draft)}
+        />
+      )}
+
+      <EndSessionDialog
+        open={state.endDialogOpen}
+        onDismiss={() => setEndDialogOpen(false)}
+        onConfirm={() => {
+          room.endSession();
+          onEnd?.();
+        }}
+      />
     </div>
   );
 }
 
-function RoomHeaderPlaceholder({ view }: { view: RoomView }) {
-  return (
-    <header className="border-border-subtle flex min-h-16 items-center gap-6 border-b px-5 py-2 sm:px-12 lg:px-16">
-      <span className="font-semibold tracking-tight">Loop</span>
-      <SessionContext view={view} />
-    </header>
-  );
+function Stage({ room }: { room: ReturnType<typeof useRoom> }) {
+  const { state } = room;
+
+  if (state.phase === 'complete' || state.phase === 'expired') {
+    return <TerminalState phase={state.phase} />;
+  }
+
+  if (state.phase === 'waiting') {
+    return <WaitingIndicator />;
+  }
+
+  if (state.failure) {
+    return (
+      <FailureBanner
+        failure={state.failure}
+        savedAnswer={state.draft}
+        onRetry={() => room.beginTurn()}
+        onEnd={() => room.setEndDialogOpen(true)}
+      />
+    );
+  }
+
+  const prompt = state.prompt ? (
+    <Prompt
+      content={state.prompt.content}
+      isFollowUp={state.prompt.isFollowUp}
+    />
+  ) : null;
+
+  if (state.transcriptOpen) {
+    return (
+      <div className="grid w-full items-start gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(18.75rem,0.75fr)]">
+        {prompt}
+        <TranscriptPanel
+          turns={state.transcript}
+          onClose={room.toggleTranscript}
+        />
+      </div>
+    );
+  }
+
+  return <div className="mx-auto w-full max-w-[55rem]">{prompt}</div>;
 }
 
 /**

@@ -289,24 +289,24 @@ Built once, reused across states (`DESIGN-WORKFLOW.md`). These compose the G0
 primitives — `Button`, `Dialog` and `Field` are already built by this point and are
 consumed here, not re-minted:
 
-- [ ] `RoomHeader` — wordmark, session context, transcript toggle, end control.
+- [x] `RoomHeader` — wordmark, session context, transcript toggle, end control.
       The end control is **always visible and always reachable** (Pass 2 §7f)
-- [ ] `Prompt` — the lit question. `aria-live="polite"`, `aria-atomic="true"`.
+- [x] `Prompt` — the lit question. `aria-live="polite"`, `aria-atomic="true"`.
       Optional follow-up marker for probes. **Not a chat bubble, no avatar, no
       name badge** (Pass 2 §6) — a voice in a room
-- [ ] `Composer` — label paired to textarea (X2's requirement), grows without the
+- [x] `Composer` — label paired to textarea (X2's requirement), grows without the
       question falling out of the room, `⌘↵` submit hint
-- [ ] `WaitingIndicator` — the seven pulsing bars. **System state, never judgement**:
+- [x] `WaitingIndicator` — the seven pulsing bars. **System state, never judgement**:
       it must not read as the interviewer thinking hard about a weak answer
-- [ ] `TranscriptPanel` — reference beside the live question, not the room's new
+- [x] `TranscriptPanel` — reference beside the live question, not the room's new
       centre of gravity; keeps prompt and input reachable; `Esc` dismisses
-- [ ] `EndSessionDialog` — `role="dialog"`, `aria-modal`, focus trap, `Esc` closes,
+- [x] `EndSessionDialog` — `role="dialog"`, `aria-modal`, focus trap, `Esc` closes,
       focus returns to the end control. Copy **verbatim** from the export
-- [ ] `FailureBanner` — three variants, `role="alert"`, banner not modal,
+- [x] `FailureBanner` — three variants, `role="alert"`, banner not modal,
       **never echoes raw error text** (matching the route's existing masking)
-- [ ] `PracticeMarker` — foundation's practice marker plus "Excluded from Readiness
+- [x] `PracticeMarker` — foundation's practice marker plus "Excluded from Readiness
       Verdict". Persistent, quiet, never a badge and never a warning
-- [ ] `TerminalState` — complete and expired. **All endings look identical**
+- [x] `TerminalState` — complete and expired. **All endings look identical**
       (Pass 2 §7g): no reason given, because naming "we're out of time" retroactively
       reveals the turn cap
 
@@ -707,6 +707,56 @@ pnpm lint        clean
 prettier --check clean
 pnpm build       compiles
 ```
+
+### §4 G4 — Components (complete)
+
+Nine components in `src/app/interview/[id]/components.tsx`, composed into
+`room.tsx`, all consuming the G0 primitives rather than re-minting markup. The
+twelve export views are one component tree driven by `useRoom`.
+
+**Terminal state keys off `phase`, never `prompt === null`.** The review commit
+(`292bc37`) pinned that the finished question stays in state after completion, so
+a null-prompt check would never have fired. A room test drives end-session
+through to the terminal screen to hold that.
+
+**The header drops its controls in terminal states.** There is nothing left to
+end or reveal, and the export shows the header bare. Keyed off `phase` for the
+same reason.
+
+**`Esc` is shared between transcript and dialog.** The room's Escape listener
+stands down while the end dialog is open, so one keypress closes the dialog
+rather than both it and the transcript.
+
+**One token added to the foundation's idiom.** `@keyframes room-pulse` in
+`globals.css` for the waiting indicator's bars — keyframes cannot live in a
+utility class. Recorded per X3: the room needed something the foundation lacked,
+so it was added in the system's idiom rather than as a local literal. Everything
+else resolves to existing role tokens; no hex from the export reached `src/`.
+
+**The G1 guard was proved, not assumed.** `expectNothingForbidden()` scans the
+rendered room for score / progress / question-counter / turn-counter / `n of m` /
+hint / difficulty / praise strings plus `progress`, `meter` and
+`role="progressbar"` nodes, and every state test calls it. Since a guard that
+cannot fail is worthless, it was verified by injecting `<span>Question 3 of
+8</span>` into `Prompt`: three tests went red — precisely the three that assert
+over a rendered prompt — and passed again once reverted. The assertions also
+check the room actually rendered before checking what is absent, so they cannot
+pass vacuously against a blank page.
+
+```
+pnpm test        17 files, 188 passed (was 177)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+pnpm build       compiles
+```
+
+**Known gap, carried to G5.** `FailureBanner` is built and wired into the stage,
+but **no room test exercises it**, because nothing calls `failTurn` yet — the
+room does not submit. Its three variants, the preserved answer and the
+retry/retry-later split are covered only at the `useRoom` level. G5 wires
+submission, and the banner must get room-level coverage there rather than being
+assumed correct because it compiles.
 
 ### Discovered limitations
 
