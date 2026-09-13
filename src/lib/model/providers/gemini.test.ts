@@ -3,14 +3,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const generateContent = vi.fn();
 const generateContentStream = vi.fn();
 
+class FakeApiError extends Error {
+  status: number;
+
+  constructor(options: { message: string; status: number }) {
+    super(options.message);
+    this.name = 'ApiError';
+    this.status = options.status;
+  }
+}
+
 vi.mock('@google/genai', () => ({
   GoogleGenAI: class {
     models = { generateContent, generateContentStream };
   },
+  ApiError: FakeApiError,
 }));
 
 const { createGeminiModel } = await import('./gemini');
-const { ModelResponseError } = await import('../types');
+const { ModelResponseError, ModelUnavailableError } = await import('../types');
 
 const OPTS = {
   system: 's',
@@ -130,5 +141,76 @@ describe('stream', () => {
     await expect(async () => {
       for await (const chunk of model.stream(OPTS)) expect(chunk).toBeDefined();
     }).rejects.toThrow(/upstream exploded/);
+  });
+});
+
+describe('provider availability', () => {
+  // Payload shape taken from a real free-tier 429 observed end to end.
+  const QUOTA_MESSAGE = JSON.stringify({
+    error: {
+      code: 429,
+      message: 'You exceeded your current quota',
+      status: 'RESOURCE_EXHAUSTED',
+      details: [
+        {
+          '@type': 'type.googleapis.com/google.rpc.RetryInfo',
+          retryDelay: '42.436976476s',
+        },
+      ],
+    },
+  });
+
+  it('translates a quota error into a retryable ModelUnavailableError', async () => {
+    generateContent.mockRejectedValue(
+      new FakeApiError({ message: QUOTA_MESSAGE, status: 429 }),
+    );
+    const model = createGeminiModel('gemini-3.8-flash');
+
+    await expect(model.generate(OPTS)).rejects.toThrowError(
+      ModelUnavailableError,
+    );
+
+    await model.generate(OPTS).catch((error: unknown) => {
+      const unavailable = error as InstanceType<typeof ModelUnavailableError>;
+      expect(unavailable.quotaExhausted).toBe(true);
+      expect(unavailable.status).toBe(429);
+      expect(unavailable.retryAfterSeconds).toBe(43);
+      expect(unavailable.provider).toBe('gemini');
+    });
+  });
+
+  it('marks an overloaded provider unavailable without claiming quota', async () => {
+    generateContent.mockRejectedValue(
+      new FakeApiError({
+        message: '{"error":{"code":503,"status":"UNAVAILABLE"}}',
+        status: 503,
+      }),
+    );
+    const model = createGeminiModel('gemini-3.8-flash');
+
+    await model.generate(OPTS).catch((error: unknown) => {
+      const unavailable = error as InstanceType<typeof ModelUnavailableError>;
+      expect(unavailable).toBeInstanceOf(ModelUnavailableError);
+      expect(unavailable.quotaExhausted).toBe(false);
+      expect(unavailable.retryAfterSeconds).toBeUndefined();
+    });
+  });
+
+  it('rethrows a non-ApiError untouched rather than mislabelling it', async () => {
+    generateContent.mockRejectedValue(new TypeError('fetch failed'));
+    const model = createGeminiModel('gemini-3.8-flash');
+
+    await expect(model.generate(OPTS)).rejects.toThrowError(TypeError);
+  });
+
+  it('translates a quota error raised while opening a stream', async () => {
+    generateContentStream.mockRejectedValue(
+      new FakeApiError({ message: QUOTA_MESSAGE, status: 429 }),
+    );
+    const model = createGeminiModel('gemini-3.8-flash');
+
+    await expect(async () => {
+      for await (const chunk of model.stream(OPTS)) expect(chunk).toBeDefined();
+    }).rejects.toThrowError(ModelUnavailableError);
   });
 });

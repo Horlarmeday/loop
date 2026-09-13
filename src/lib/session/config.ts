@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import { SEED_TOPIC_IDS } from '@/lib/interview/questions';
+import type { SessionConfig } from './types';
+
+export const DEFAULT_DIFFICULTY = 3;
+
+export const SESSION_STYLES = ['startup', 'big tech', 'tough'] as const;
+export const SESSION_LENGTHS = ['quick', 'standard', 'deep'] as const;
+
+export class SessionConfigError extends Error {
+  readonly code: 'INVALID_CONFIG' | 'STALE_CONFIG' | 'MISSING_CONFIG';
+  readonly details?: z.ZodIssue[];
+
+  constructor(
+    message: string,
+    options: {
+      code: 'INVALID_CONFIG' | 'STALE_CONFIG' | 'MISSING_CONFIG';
+      details?: z.ZodIssue[];
+    },
+  ) {
+    super(message);
+    this.name = 'SessionConfigError';
+    this.code = options.code;
+    this.details = options.details;
+  }
+}
+
+/**
+ * User-facing input schema.
+ * Users select topic, style, and length.
+ * Difficulty is system-owned ([[adr-0009]]) and strictly disallowed in user input.
+ */
+export const sessionConfigInputSchema = z
+  .object({
+    topic: z.enum(SEED_TOPIC_IDS, {
+      message: `Topic must be one of: ${SEED_TOPIC_IDS.join(', ')}`,
+    }),
+    style: z.enum(SESSION_STYLES, {
+      message: "Style must be 'startup', 'big tech', or 'tough'",
+    }),
+    length: z.enum(SESSION_LENGTHS, {
+      message: "Length must be 'quick', 'standard', or 'deep'",
+    }),
+  })
+  .strict();
+
+/**
+ * Full session config schema stored in Postgres.
+ * Parsed on every read to ensure boundary correctness.
+ */
+export const sessionConfigSchema = z.object({
+  topic: z.enum(SEED_TOPIC_IDS),
+  style: z.enum(SESSION_STYLES),
+  length: z.enum(SESSION_LENGTHS),
+  difficulty: z.number().int().min(1).max(5).default(DEFAULT_DIFFICULTY),
+  // ! No default: `practice` also lives as a Session column and drives the
+  // ! Readiness Verdict exclusion ([[adr-0009]]). Defaulting a missing value to
+  // ! false would let a practice row silently read as a scored one.
+  practice: z.boolean(),
+});
+
+/**
+ * Builds a validated SessionConfig from user input, attaching system-owned
+ * default difficulty and practice flag.
+ */
+export function createSessionConfig(input: unknown): SessionConfig {
+  const parsedInput = sessionConfigInputSchema.parse(input);
+  return sessionConfigSchema.parse({
+    ...parsedInput,
+    difficulty: DEFAULT_DIFFICULTY,
+    practice: false,
+  });
+}
+
+/**
+ * Parses raw JSON configuration loaded from Session.config.
+ * Throws SessionConfigError on missing, stale, or invalid shapes.
+ */
+export function parseSessionConfig(raw: unknown): SessionConfig {
+  if (raw === null || raw === undefined) {
+    throw new SessionConfigError('Session config is missing', {
+      code: 'MISSING_CONFIG',
+    });
+  }
+
+  const result = sessionConfigSchema.safeParse(raw);
+  if (!result.success) {
+    throw new SessionConfigError(
+      `Session config shape is invalid or stale: ${result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ')}`,
+      {
+        code: 'STALE_CONFIG',
+        details: result.error.issues,
+      },
+    );
+  }
+
+  return result.data as SessionConfig;
+}

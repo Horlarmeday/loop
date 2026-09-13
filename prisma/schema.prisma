@@ -39,6 +39,11 @@ model Session {
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   type      SessionType
   status    SessionStatus @default(ACTIVE)
+  config    Json?
+  practice  Boolean       @default(false)
+  tokensIn  Int           @default(0)
+  tokensOut Int           @default(0)
+  costUsd   Float         @default(0)
   startedAt DateTime      @default(now())
   endedAt   DateTime?
   createdAt DateTime      @default(now())
@@ -56,6 +61,8 @@ model Message {
   user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   role      MessageRole
   content   String
+  conceptId String?
+  concept   Concept?    @relation(fields: [conceptId], references: [id], onDelete: SetNull)
   provider  String?
   model     String?
   tokensIn  Int?
@@ -64,6 +71,7 @@ model Message {
 
   @@index([sessionId, createdAt])
   @@index([userId, createdAt])
+  @@index([conceptId])
 }
 
 model Topic {
@@ -84,7 +92,9 @@ model Concept {
   interviewW Float     @default(1.0)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
+  messages   Message[]
 
   @@index([topicId])
 }
+
 

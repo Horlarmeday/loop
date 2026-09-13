@@ -52,8 +52,13 @@ pnpm lint                      # eslint (enforces the vendor-SDK boundary)
 pnpm format                    # prettier --write
 npx tsc --noEmit               # typecheck alone
 pnpm db:migrate                # prisma migrate dev
+pnpm db:seed                   # seed the curriculum graph — required, see below
 pnpm db:generate               # prisma generate (also runs postinstall)
 ```
+
+`pnpm db:migrate` alone is not enough to run the app. `Message.conceptId` is a
+foreign key to `Concept`, so interview routes fail on insert against an unseeded
+database — run `pnpm db:seed` after migrating on a fresh clone.
 
 Node is pinned to **22.22.2** (`.nvmrc`) — Prisma 7 rejects Node 23.x. Package
 manager is pnpm. `psql` is not on `$PATH`; it lives at
