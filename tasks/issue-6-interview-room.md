@@ -229,14 +229,14 @@ state, including `focus-visible`), which issue 2 delivered and D5 explicitly
 deferred the React implementation of: *"the Next.js form primitives will be
 written fresh."*
 
-- [ ] `Button` — variants `primary` / `secondary` / `danger` / `ghost`, plus
+- [x] `Button` — variants `primary` / `secondary` / `danger` / `ghost`, plus
       `disabled`. Used 6+ times in the room and by every screen after it. Focus
       ring is a designed element, not a browser default
-- [ ] `Dialog` — focus trap, `Esc` to close, focus restored to the invoking
+- [x] `Dialog` — focus trap, `Esc` to close, focus restored to the invoking
       control, `role="dialog"`, `aria-modal`. Hand-rolling this per screen is how
       accessibility bugs ship; the room's end-session dialog is load-bearing
       (Pass 2 §7f)
-- [ ] `Field` — pairs a label to its control via `for`/`id` **structurally**, so an
+- [x] `Field` — pairs a label to its control via `for`/`id` **structurally**, so an
       unpaired label is not expressible. This is issue 2's carried D5 requirement,
       and the defect is not hypothetical: the delivered export shipped
       `forgroep=` (X2)
@@ -545,6 +545,65 @@ worked around, because both asserted behaviour this issue deliberately changed:
 browser pass — real interview against Gemini, all 12 states observed, the three
 failures forced, contrast measured — has not run, and no UI exists to run it
 against yet.
+
+### §4 G0 — Shared primitives (complete)
+
+`src/components/ui/` now holds `button.tsx`, `field.tsx`, `dialog.tsx`. Specs
+were lifted from the foundation's computed rules (`.btn` and its
+variant/hover/active/disabled states, `.field`, `.control`, `.dialog-actions`)
+rather than from the room export, which only shows the subset the room uses.
+
+**Button.** Variants `primary` / `secondary` / `ghost` / `danger`, plus
+`disabled` and a `Shortcut` kbd for the `⌘ ↵` hint. Defaults to `type="button"`,
+so a button inside the composer form cannot submit it by accident.
+
+*Deviation:* the foundation's proof-sheet buttons are 32px; the room export's are
+44px touch targets. The room is the whole viewport, so 44px is the shipped
+default and a `compact` size keeps the foundation's density available for denser
+screens later. Recorded here rather than silently picking one.
+
+**Field.** Generates the id with `useId` and hands it to both the label and the
+control, so an unpaired label is not expressible — the point being that this is
+the defect class, not the defect: the delivered export shipped `forgroep=`, and
+issue 2's D5 made zero label-association issues a standing requirement. Tests
+locate controls via `getByLabelText`, which only resolves through a real pairing.
+
+**Dialog.** Focus trap wrapping in both directions, `Esc` to dismiss, focus
+restored to the control that opened it, `role="dialog"` + `aria-modal` + labelled
+and described by its own content.
+
+**A real focus bug, found by lint and then proved.** The first implementation
+chained the autofocus lookup and the fallback with `??`:
+
+```ts
+panel?.querySelector('[data-autofocus]')?.focus() ??
+  panel?.querySelector(FOCUSABLE)?.focus();
+```
+
+`focus()` returns `undefined`, so the left side is *always* nullish and the
+fallback ran every time, focusing the first focusable control immediately after
+the marked one. Every test still passed, because in the end-session dialog
+`[data-autofocus]` happens to be the first focusable child.
+
+Fixed by selecting the element first and focusing once. A regression test was
+added with the marked control placed *second*, and it was verified by reverting
+the fix: it fails against the old code (focus lands on "End session" instead of
+"Keep working") and passes against the new. A guard that passes either way would
+have been worthless.
+
+**Test infrastructure (D-G).** Added `@testing-library/react`,
+`@testing-library/user-event`, `@testing-library/jest-dom` and `jsdom`.
+`vitest.config.mts` now declares two projects: `node` keeps
+`environment: 'node'` with `src/**/*.test.ts`, and `dom` runs
+`src/**/*.test.tsx` under jsdom with `vitest.setup.ts` for matchers and cleanup.
+The 129 existing node tests were unchanged and still pass.
+
+```
+pnpm test        14 files, 147 passed (129 node + 18 dom)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
 
 ### Discovered limitations
 
