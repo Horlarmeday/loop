@@ -127,6 +127,56 @@ describe('POST /api/sessions/[id]/end', () => {
     const [req2, ctx2] = endRequest('missing');
     expect((await endSession(req2, ctx2)).status).toBe(404);
   });
+
+  it('reports the ended session back to the room it asked about', async () => {
+    endInterviewSessionMock.mockResolvedValueOnce({
+      session: {
+        id: 'session-7',
+        status: 'COMPLETED',
+        endedAt: new Date('2026-09-13T08:30:00Z'),
+      },
+      state: { phase: 'SCORING', completionReason: 'MANUAL_END' },
+      answerCount: 2,
+    });
+
+    const [req, ctx] = endRequest('session-7');
+    const body = await (await endSession(req, ctx)).json();
+
+    expect(body.sessionId).toBe('session-7');
+    expect(body.endedAt).toBe('2026-09-13T08:30:00.000Z');
+    expect(endInterviewSessionMock).toHaveBeenCalledWith({
+      sessionId: 'session-7',
+      userId: 'user-1',
+    });
+  });
+
+  it('returns 500 with the code when the stored config is stale', async () => {
+    endInterviewSessionMock.mockRejectedValueOnce(
+      new SessionConfigError('Session config shape is invalid or stale', {
+        code: 'STALE_CONFIG',
+      }),
+    );
+
+    const [req, ctx] = endRequest();
+    const res = await endSession(req, ctx);
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).code).toBe('STALE_CONFIG');
+  });
+
+  it('masks an unhandled fault as a generic 500', async () => {
+    endInterviewSessionMock.mockRejectedValueOnce(
+      new Error('connection terminated at pg://user:secret_db_pw@internal'),
+    );
+
+    const [req, ctx] = endRequest();
+    const res = await endSession(req, ctx);
+
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe('Failed to end session');
+    expect(JSON.stringify(body)).not.toContain('secret_db_pw');
+  });
 });
 
 describe('GET /api/sessions/[id] — forbidden readouts', () => {
@@ -707,5 +757,180 @@ describe('POST /api/sessions/[id]/messages', () => {
     });
 
     expect(res.status).toBe(502);
+  });
+
+  it('returns 400 on malformed JSON without reaching the service', async () => {
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: 'invalid-json{',
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('Invalid JSON');
+    expect(advanceInterviewSessionMock).not.toHaveBeenCalled();
+  });
+
+  it('maps a service-raised EMPTY_CONTENT to 400', async () => {
+    // Distinct from the schema rejecting blank content above: the service
+    // re-trims and can raise this on its own, and the route maps it separately.
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new SessionError('EMPTY_CONTENT', 'Answer content cannot be empty'),
+    );
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    const res = await postMessage(req, {
+      params: Promise.resolve({ id: 'session-42' }),
+    });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('maps NOT_FOUND to 404 and FORBIDDEN to 403', async () => {
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new SessionError('NOT_FOUND', "Session 'nope' not found"),
+    );
+    const missing = await postMessage(
+      new Request('http://localhost/api/sessions/nope/messages', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      }),
+      { params: Promise.resolve({ id: 'nope' }) },
+    );
+    expect(missing.status).toBe(404);
+
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new SessionError('FORBIDDEN', 'Unauthorized access to session'),
+    );
+    const forbidden = await postMessage(
+      new Request('http://localhost/api/sessions/session-42/messages', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      }),
+      { params: Promise.resolve({ id: 'session-42' }) },
+    );
+    expect(forbidden.status).toBe(403);
+  });
+
+  it('returns 429 with Retry-After when the quota is exhausted', async () => {
+    // The room splits these two by retryability: 429 locks the composer, 503
+    // offers Retry. Collapsing them here would strand the user on a Retry that
+    // can only fail, or hide a recoverable one behind a dead button.
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new ModelUnavailableError('quota exhausted', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        status: 429,
+        quotaExhausted: true,
+        retryAfterSeconds: 30,
+      }),
+    );
+
+    const res = await postMessage(
+      new Request('http://localhost/api/sessions/session-42/messages', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      }),
+      { params: Promise.resolve({ id: 'session-42' }) },
+    );
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('30');
+    expect((await res.json()).retryAfterSeconds).toBe(30);
+  });
+
+  it('returns 503 when the provider is overloaded rather than out of quota', async () => {
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new ModelUnavailableError('provider unavailable', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        status: 503,
+      }),
+    );
+
+    const res = await postMessage(
+      new Request('http://localhost/api/sessions/session-42/messages', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      }),
+      { params: Promise.resolve({ id: 'session-42' }) },
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBeNull();
+  });
+
+  it('masks an unhandled fault as a generic 500', async () => {
+    advanceInterviewSessionMock.mockRejectedValueOnce(
+      new Error('connection terminated at pg://user:secret_db_pw@internal'),
+    );
+
+    const res = await postMessage(
+      new Request('http://localhost/api/sessions/session-42/messages', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      }),
+      { params: Promise.resolve({ id: 'session-42' }) },
+    );
+
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe('Failed to record answer');
+    expect(JSON.stringify(body)).not.toContain('secret_db_pw');
+  });
+
+  it('forwards the request signal so a closed tab aborts the model call', async () => {
+    advanceInterviewSessionMock.mockResolvedValueOnce({
+      session: { id: 'session-42' },
+      userMessage: {
+        id: 'u1',
+        role: 'USER',
+        content: 'a',
+        createdAt: new Date(),
+      },
+      interviewerMessage: null,
+      state: { phase: 'SCORING' },
+      isCompleted: true,
+    });
+
+    const req = new Request(
+      'http://localhost/api/sessions/session-42/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify({ content: 'An answer.' }),
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+
+    await postMessage(req, { params: Promise.resolve({ id: 'session-42' }) });
+
+    expect(advanceInterviewSessionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: 'session-42',
+        userId: 'user-1',
+        content: 'An answer.',
+        signal: req.signal,
+      }),
+    );
   });
 });
