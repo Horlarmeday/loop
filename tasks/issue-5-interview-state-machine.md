@@ -17,7 +17,7 @@ Brief: GitHub Issue #5 · decisions: `docs/adr/0005-voice-first-interviewer.md`,
   - `standard`: 3–4 questions, max 2 probes/question, hard turn cap = 16 total turns.
   - `deep`: 5 questions, max 3 probes/question, hard turn cap = 26 total turns.
 - **Graceful completion on question bank exhaustion:** When all unique seed questions in the bank for the chosen topic have been completed and probed, the interview transitions to `SCORING`.
-- **State persistence + pure rehydration ([[adr-0008]]):** State snapshot stored on `Session.state Json?` via Prisma migration, paired with a pure `rehydrateInterviewState(config, messages)` function.
+- **State persistence + pure rehydration ([[adr-0008]]):** State snapshot stored on `Session.state Json?` via Prisma migration, paired with a pure `rehydrateInterviewState({ config, messages, seedQuestions })` function.
 - **Full-turn API orchestration:** `POST /api/sessions/[id]/messages` records the candidate answer, steps the machine, generates the interviewer response (`ASSISTANT`) with token/cost tracking, updates session state, and marks `COMPLETED` when transitioning to `SCORING`.
 - **Persona robustness in cache-stable system prompt ([[adr-0007]]):** The interviewer redirects candidate questions (*"I'd like to hear your thinking on that"*), provides no hints, confirms/denies no answers mid-session, and reveals no solution content before the report.
 - **Deliberately out of scope:** Evaluator and scoring (Issue #6), abandonment/resumption timeouts (later slice), voice (later slice), UI polish (later slice).
@@ -63,10 +63,10 @@ Brief: GitHub Issue #5 · decisions: `docs/adr/0005-voice-first-interviewer.md`,
 - **State Machine Reducer (`src/lib/interview/machine.ts`):**
   - Designed as pure reducer `next(state, event): InterviewState` without side effects or I/O.
   - Implements the lifecycle: `(ASKING -> ANSWERED -> PROBING*)+ -> SCORING`.
-  - Supports probing decision via `shouldProbe(state, answerContent)` based on question focal points, answer depth, and remaining probe budget.
-  - Enforces per-question probe budget (`probesCount < probeBudget`) and hard turn cap (`totalTurns >= turnCap`), completing cleanly into `SCORING`.
+  - Supports probing decision via `shouldProbe(state)` based solely on state: remaining probe budget (`probesCount < probeBudget`), and enough headroom for both the probe turn and the candidate's reply before the cap (`turnCount + 1 >= turnCap` stops probing). It does **not** inspect answer content — focal points reach the model through the prompt (`prompt.ts`), not the reducer.
+  - Enforces per-question probe budget (`probesCount < probeBudget`) and hard turn cap (`turnCount >= turnCap` inside `next`), completing cleanly into `SCORING`.
   - Handles question bank exhaustion gracefully by transitioning to `SCORING` when all seed questions for a topic are completed.
-  - Pure `rehydrateInterviewState(config, messages)` reconstructs the state machine deterministically from conversation history.
+  - Pure `rehydrateInterviewState({ config, messages, seedQuestions })` reconstructs the state machine deterministically from conversation history.
 
 - **Schema & Config Evolution (`prisma/schema.prisma`, `src/lib/session/`):**
   - Added `state Json?` to `Session` in `prisma/schema.prisma` with clean migration `20260913062514_add_session_state`.
@@ -96,12 +96,12 @@ Brief: GitHub Issue #5 · decisions: `docs/adr/0005-voice-first-interviewer.md`,
 
 ### 2. Verification Evidence
 
-- **Tier-1 Unit Tests:** 108 tests passing across 11 test suites (`pnpm test`) with zero network model calls:
-  - `src/lib/interview/machine.test.ts`: 15/15 tests passing.
-  - `src/lib/interview/service.test.ts`: 16/16 tests passing.
-  - `src/lib/interview/prompt.test.ts`: 3/3 tests passing.
-  - `src/lib/session/config.test.ts`: 14/14 tests passing.
-  - `src/app/api/sessions/route.test.ts`: 18/18 tests passing.
+- **Tier-1 Unit Tests:** 115 tests passing across 11 test suites (`pnpm test`) with zero network model calls:
+  - `src/lib/interview/machine.test.ts`: 20 tests passing.
+  - `src/lib/interview/service.test.ts`: 17 tests passing.
+  - `src/lib/interview/prompt.test.ts`: 3 tests passing.
+  - `src/lib/session/config.test.ts`: 14 tests passing.
+  - `src/app/api/sessions/route.test.ts`: 19 tests passing.
   - All existing curriculum, routing, and verification tests passing.
 - **Lint:** ESLint passing with 0 errors and 0 warnings (`pnpm lint`). Model seam restricted imports strictly verified.
 - **TypeScript:** `npx tsc --noEmit` passing with 0 errors.
