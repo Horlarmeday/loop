@@ -52,7 +52,7 @@ export function PracticeMarker() {
       <span className="text-text-secondary flex items-center gap-2 font-mono text-[10px] leading-4 font-semibold tracking-wide uppercase">
         <span
           aria-hidden="true"
-          className="border-border-strong block size-2 rounded-full border bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-unmeasured)_2px_3px)]"
+          className="border-border-strong block size-2 rounded-full border bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--graphite-unmeasured)_2px_3px)]"
         />
         Practice
       </span>
@@ -79,7 +79,12 @@ export function Prompt({
     // ! unmounts and remounts as the phase changes, and a region that does not
     // ! exist when the content changes never announces — assistive tech watches
     // ! regions already in the tree. Room owns one persistent region instead.
-    <section className="border-accent bg-[color-mix(in_srgb,var(--color-background-raised)_82%,var(--color-accent-subtle))] border-t p-7 sm:p-10 lg:p-14">
+    // ! --graphite-*, not --color-*. Tailwind's @theme inline substitutes the
+    // ! private names into utilities, so those follow a [data-theme] subtree,
+    // ! but the public --color-* properties are emitted on :root only. A hand
+    // ! written var(--color-…) here reads the document palette, which rendered
+    // ! a white panel with near-white text inside the dark room.
+    <section className="border-accent bg-[color-mix(in_srgb,var(--graphite-bg-raised)_82%,var(--graphite-accent-subtle))] border-t p-7 sm:p-10 lg:p-14">
       {isFollowUp ? (
         <span className="text-text-tertiary mb-4 block font-mono text-[10px] leading-4 font-semibold tracking-[0.06em] uppercase">
           Follow-up
@@ -310,7 +315,7 @@ export function FailureBanner({
     <div className="grid gap-4">
       <div
         role="alert"
-        className="flex items-start gap-3 border-y border-[color-mix(in_srgb,var(--color-danger)_45%,var(--color-border-default))] py-3.5"
+        className="flex items-start gap-3 border-y border-[color-mix(in_srgb,var(--graphite-danger)_45%,var(--graphite-border-default))] py-3.5"
       >
         <span
           aria-hidden="true"

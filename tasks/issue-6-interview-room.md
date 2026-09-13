@@ -1130,6 +1130,50 @@ The fix is small in principle (scope the palette to `[data-theme]` as well as
 `:root`, or set the attribute on `<html>`), but it touches issue 2's token file,
 so it is raised rather than patched mid-pass.
 
+#### X4 — fixed, in two parts
+
+**Part 1: scope the palette.** `:root` → `:root, [data-theme='dark']`, and
+`:root[data-theme='light']` → that plus a bare `[data-theme='light']`, so a
+subtree can pin its own theme. The `@media` guard keeps `:not([data-theme])` so
+an explicit document-level choice still wins over the system preference.
+
+Verified under an emulated **light** OS preference: `--graphite-bg-base` resolves
+`#0c0d0f` at the room, background `rgb(12, 13, 15)`, question `rgb(241, 243, 245)`.
+The attribute now does real work.
+
+**Part 2: a second defect the first fix exposed.** With the chrome correctly dark,
+the prompt panel rendered **white with near-white text** — worse than before,
+because the room was no longer uniformly light. Cause:
+
+- `@theme inline` substitutes the private `--graphite-*` names directly into
+  Tailwind utilities, so `bg-background-base` and friends **do** follow a
+  `[data-theme]` subtree.
+- The public `--color-*` custom properties are emitted on `:root` **only**, with
+  values already resolved against the root's `--graphite-*`. Measured at the room:
+  `--graphite-bg-base` `#0c0d0f` but `--color-background-raised` `#fff`.
+- So any *hand-written* `var(--color-…)` — the arbitrary `color-mix()` values —
+  read the document palette while the surrounding utilities read the room's.
+
+Four call sites repointed to `--graphite-*`: the prompt panel, the failure-banner
+border, the practice marker's hatch, and the dialog scrim. Panel now resolves
+`color(srgb 0.081 0.095 0.127)` with a cobalt top rule under a light OS.
+
+**Carried rule for every future screen:** utilities follow `[data-theme]`;
+hand-written `var(--color-*)` does not. Arbitrary values must use `--graphite-*`.
+
+```
+pnpm test        19 files, 229 passed
+npx tsc --noEmit clean (after clearing stale .next/types — see note)
+pnpm lint        clean
+prettier --check clean
+pnpm build       compiles
+```
+
+*Note:* `tsc` initially failed on `.next/types` referencing
+`api/cron/report-jobs` and `api/sessions/[id]/report`, neither of which exists in
+this tree — stale generated types from a different branch state, not a real
+error. Zero errors outside `.next/`; clearing `.next/types` returns exit 0.
+
 #### Verified in the browser
 
 - **(a) idle** — question lit, room quiet, nothing competing. The HITL shot.

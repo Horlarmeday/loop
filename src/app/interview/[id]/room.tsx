@@ -49,8 +49,10 @@ export interface RoomProps {
  *
  * ! data-theme sits on the room rather than on <html>. The room is dark by
  * ! design (DESIGN.md §3) while the rest of the app still follows the system
- * ! preference, and globals.css scopes light to [data-theme='light'], so a
- * ! room-scoped attribute pins it without forcing the shell.
+ * ! preference. This only works because globals.css scopes the palette to
+ * ! [data-theme='dark'] as well as :root — while every selector was :root-only
+ * ! the attribute matched nothing and the room rendered light on a light-mode
+ * ! machine, which no jsdom test could see.
  */
 export function Room({ view, onSubmit, onEnd }: RoomProps) {
   const room = useRoom(view);

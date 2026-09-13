@@ -89,7 +89,9 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--color-background-sunken)_76%,transparent)] p-6">
+    // ! --graphite-*, not --color-*: the public tokens are emitted on :root
+    // ! only, so a hand-written var(--color-…) ignores a [data-theme] subtree.
+    <div className="fixed inset-0 grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--graphite-bg-sunken)_76%,transparent)] p-6">
       <div
         ref={panelRef}
         role="dialog"

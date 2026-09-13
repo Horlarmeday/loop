@@ -7,7 +7,13 @@
    maps Tailwind's public keys to them. Declaring --color-x: var(--color-x)
    inside @theme inline is self-referential and silently emits no utility. */
 
-:root {
+/* ! Scoped to [data-theme='dark'] as well as :root so a subtree can pin its own
+   theme. The interview room is dark by design (DESIGN.md §3) while the rest of
+   the app follows the system, and it sets the attribute on its own container —
+   which matched nothing while every palette selector was :root-scoped, so the
+   room rendered light on a light-mode machine. */
+:root,
+[data-theme='dark'] {
   --graphite-bg-base: #0c0d0f;
   --graphite-bg-raised: #14161a;
   --graphite-bg-overlay: #1b1e23;
@@ -90,7 +96,11 @@
   }
 }
 
-:root[data-theme='light'] {
+/* ! Symmetric with the dark block: a subtree may pin light too, and the
+   :root form keeps an explicit document-level choice winning over the media
+   query above. */
+:root[data-theme='light'],
+[data-theme='light'] {
   --graphite-bg-base: #f7f8fa;
   --graphite-bg-raised: #fff;
   --graphite-bg-overlay: #fff;
