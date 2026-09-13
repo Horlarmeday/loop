@@ -24,9 +24,12 @@ class StateMachineError extends Error {
   }
 }
 
+const endInterviewSessionMock = vi.fn();
+
 vi.mock('@/lib/interview', () => ({
   createInterviewSession: createInterviewSessionMock,
   advanceInterviewSession: advanceInterviewSessionMock,
+  endInterviewSession: endInterviewSessionMock,
   getSessionWithConfig: getSessionWithConfigMock,
   recordCandidateAnswer: recordCandidateAnswerMock,
   StateMachineError,
@@ -35,6 +38,7 @@ vi.mock('@/lib/interview', () => ({
 const { POST: createSessionPost } = await import('./route');
 const { GET: getSession } = await import('./[id]/route');
 const { POST: postMessage } = await import('./[id]/messages/route');
+const { POST: endSession } = await import('./[id]/end/route');
 const { ModelResponseError, ModelUnavailableError } =
   await import('@/lib/model/types');
 const { SessionConfigError } = await import('@/lib/session/config');
@@ -42,6 +46,146 @@ const { SessionError } = await import('@/lib/session/errors');
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe('POST /api/sessions/[id]/end', () => {
+  function endRequest(id = 'session-1') {
+    return [
+      new Request(`http://localhost/api/sessions/${id}/end`, {
+        method: 'POST',
+      }),
+      { params: Promise.resolve({ id }) },
+    ] as const;
+  }
+
+  it('ends an active session and reports completion', async () => {
+    endInterviewSessionMock.mockResolvedValueOnce({
+      session: {
+        id: 'session-1',
+        status: 'COMPLETED',
+        endedAt: new Date('2026-09-13T08:00:00Z'),
+      },
+      state: { phase: 'SCORING', completionReason: 'MANUAL_END' },
+      answerCount: 4,
+    });
+
+    const [req, ctx] = endRequest();
+    const res = await endSession(req, ctx);
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.status).toBe('COMPLETED');
+    expect(body.isCompleted).toBe(true);
+  });
+
+  it('never reveals the completion reason, which would expose the turn cap', async () => {
+    endInterviewSessionMock.mockResolvedValueOnce({
+      session: { id: 'session-1', status: 'COMPLETED', endedAt: new Date() },
+      state: { phase: 'SCORING', completionReason: 'MANUAL_END' },
+      answerCount: 4,
+    });
+
+    const [req, ctx] = endRequest();
+    const body = await (await endSession(req, ctx)).json();
+
+    const serialised = JSON.stringify(body);
+    expect(serialised).not.toContain('completionReason');
+    expect(serialised).not.toContain('MANUAL_END');
+    expect(serialised).not.toContain('turnCap');
+    expect(serialised).not.toContain('answerCount');
+  });
+
+  it('returns 409 when the session is already over', async () => {
+    endInterviewSessionMock.mockRejectedValueOnce(
+      new SessionError('NOT_ACTIVE', 'Cannot end a COMPLETED session'),
+    );
+
+    const [req, ctx] = endRequest();
+    expect((await endSession(req, ctx)).status).toBe(409);
+  });
+
+  it('returns 403 for another user’s session and 404 when missing', async () => {
+    endInterviewSessionMock.mockRejectedValueOnce(
+      new SessionError('FORBIDDEN', 'Unauthorized access to session'),
+    );
+    const [req1, ctx1] = endRequest();
+    expect((await endSession(req1, ctx1)).status).toBe(403);
+
+    endInterviewSessionMock.mockRejectedValueOnce(
+      new SessionError('NOT_FOUND', 'Session not found'),
+    );
+    const [req2, ctx2] = endRequest('missing');
+    expect((await endSession(req2, ctx2)).status).toBe(404);
+  });
+});
+
+describe('GET /api/sessions/[id] — forbidden readouts', () => {
+  it('omits every counter the room must not be able to infer', async () => {
+    getSessionWithConfigMock.mockResolvedValueOnce({
+      id: 'session-1',
+      status: 'ACTIVE',
+      practice: false,
+      startedAt: new Date('2026-09-13T07:00:00Z'),
+      endedAt: null,
+      config: {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'quick',
+        difficulty: 3,
+        practice: false,
+        probeBudget: 1,
+        turnCap: 8,
+      },
+      state: {
+        phase: 'PROBING',
+        turnCount: 5,
+        probesCount: 1,
+        questionIndex: 2,
+      },
+      messages: [
+        {
+          id: 'm1',
+          role: 'ASSISTANT',
+          content: 'Design cache invalidation.',
+          conceptId: 'cache-invalidation',
+          createdAt: new Date(),
+        },
+        {
+          id: 'm2',
+          role: 'USER',
+          content: 'Write-through.',
+          conceptId: 'cache-invalidation',
+          createdAt: new Date(),
+        },
+      ],
+    });
+
+    const res = await getSession(
+      new Request('http://localhost/api/sessions/session-1'),
+      { params: Promise.resolve({ id: 'session-1' }) },
+    );
+    const body = await res.json();
+    const serialised = JSON.stringify(body);
+
+    // ADR-0005: these must not be visible OR inferable, and a JSON payload is
+    // readable in devtools.
+    for (const forbidden of [
+      'turnCap',
+      'probeBudget',
+      'turnCount',
+      'probesCount',
+      'questionIndex',
+      'difficulty',
+    ]) {
+      expect(serialised).not.toContain(forbidden);
+    }
+
+    // What the user chose still comes back, plus what the room renders.
+    expect(body.config.topic).toBe('system-design');
+    expect(body.config.length).toBe('quick');
+    expect(body.prompt.content).toBe('Design cache invalidation.');
+    expect(body.transcript).toHaveLength(2);
+  });
 });
 
 describe('POST /api/sessions', () => {
@@ -282,7 +426,9 @@ describe('GET /api/sessions/[id]', () => {
 
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.id).toBe('session-42');
+    expect(body.sessionId).toBe('session-42');
+    expect(body.status).toBe('ACTIVE');
+    expect(body.config.topic).toBe('system-design');
   });
 
   it('maps a typed NOT_FOUND to 404 rather than matching message prose', async () => {

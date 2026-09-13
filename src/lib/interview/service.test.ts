@@ -37,13 +37,13 @@ vi.mock('@/lib/model', () => ({
 const {
   createInterviewSession,
   advanceInterviewSession,
+  endInterviewSession,
   recordCandidateAnswer,
   getSessionWithConfig,
 } = await import('./service');
 const { SessionConfigError } = await import('@/lib/session/config');
-const { ModelResponseError, ModelUnavailableError } = await import(
-  '@/lib/model/types'
-);
+const { ModelResponseError, ModelUnavailableError } =
+  await import('@/lib/model/types');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -549,7 +549,7 @@ describe('advanceInterviewSession', () => {
     });
   });
 
-  it('records candidate answer, marks session FAILED, and bills spend on model failure', async () => {
+  it('keeps the session retryable on an unusable response, billing spend without persisting the turn', async () => {
     sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
     generateMock.mockRejectedValueOnce(
       new ModelResponseError('gemini/gemini-3.8-flash returned no text', {
@@ -568,13 +568,57 @@ describe('advanceInterviewSession', () => {
       }),
     ).rejects.toThrowError(ModelResponseError);
 
+    // A FAILED session rejects the next answer with NOT_ACTIVE, stranding the
+    // user on a Retry button that cannot work. Bill the spend, keep it ACTIVE.
     expect(sessionUpdateMock).toHaveBeenCalledWith({
       where: { id: 'session-123', status: 'ACTIVE' },
-      data: expect.objectContaining({
-        status: 'FAILED',
+      data: {
         tokensIn: { increment: 110 },
-      }),
+        tokensOut: { increment: 0 },
+        costUsd: { increment: expect.any(Number) },
+      },
     });
+    expect(sessionUpdateMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'FAILED' }),
+      }),
+    );
+    expect(messageCreateMock).not.toHaveBeenCalled();
+  });
+
+  it('resubmitting the same answer after an unusable response succeeds', async () => {
+    sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+    generateMock.mockRejectedValueOnce(
+      new ModelResponseError('gemini/gemini-3.8-flash returned no text', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        blockReason: 'SAFETY',
+        usage: { tokensIn: 110, tokensOut: 0 },
+      }),
+    );
+
+    await expect(
+      advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: 'We use write-through caching with Redis.',
+      }),
+    ).rejects.toThrowError(ModelResponseError);
+
+    sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+    generateMock.mockResolvedValueOnce({
+      text: 'What happens during a cache stampede if a hot key expires?',
+      usage: { tokensIn: 80, tokensOut: 25 },
+    });
+
+    const result = await advanceInterviewSession({
+      sessionId: 'session-123',
+      userId: 'user-456',
+      content: 'We use write-through caching with Redis.',
+    });
+
+    expect(result.state.phase).toBe('PROBING');
+    expect(result.interviewerMessage?.content).toContain('cache stampede');
   });
 
   it('does NOT mark session FAILED or persist user message on ModelUnavailableError', async () => {
@@ -609,5 +653,109 @@ describe('advanceInterviewSession', () => {
         content: '   ',
       }),
     ).rejects.toThrow(/empty/i);
+  });
+
+  describe('endInterviewSession', () => {
+    const endableSession = {
+      ...activeSessionWithState,
+      messages: [
+        ...activeSessionWithState.messages,
+        {
+          id: 'm2',
+          role: 'USER',
+          content: 'Write-through with a short TTL.',
+          conceptId: 'cache-invalidation',
+          createdAt: new Date('2026-09-13T07:01:00Z'),
+        },
+        {
+          id: 'm3',
+          role: 'ASSISTANT',
+          content: 'What breaks during a stampede?',
+          conceptId: 'cache-invalidation',
+          createdAt: new Date('2026-09-13T07:02:00Z'),
+        },
+        {
+          id: 'm4',
+          role: 'USER',
+          content: 'Request coalescing on the hot key.',
+          conceptId: 'cache-invalidation',
+          createdAt: new Date('2026-09-13T07:03:00Z'),
+        },
+      ],
+    };
+
+    it('ends the session as MANUAL_END and marks it COMPLETED', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(endableSession);
+
+      const result = await endInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+      });
+
+      expect(result.state.phase).toBe('SCORING');
+      expect(result.state.isCompleted).toBe(true);
+      expect(result.state.completionReason).toBe('MANUAL_END');
+      expect(generateMock).not.toHaveBeenCalled();
+
+      expect(sessionUpdateMock).toHaveBeenCalledWith({
+        where: { id: 'session-123', status: 'ACTIVE' },
+        data: expect.objectContaining({
+          status: 'COMPLETED',
+          endedAt: expect.any(Date),
+        }),
+      });
+    });
+
+    it('records the substantive answer count for the later Evaluator', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(endableSession);
+
+      const result = await endInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+      });
+
+      // Two USER messages: the threshold itself is the Evaluator's to apply.
+      expect(result.answerCount).toBe(2);
+      expect(sessionUpdateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            state: expect.objectContaining({ answerCount: 2 }),
+          }),
+        }),
+      );
+    });
+
+    it('refuses to end a session that is already over', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        ...endableSession,
+        status: 'COMPLETED',
+      });
+
+      await expect(
+        endInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+        }),
+      ).rejects.toThrow(/COMPLETED/);
+
+      expect(sessionUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses to end another user’s session, and a missing one', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce(endableSession);
+      await expect(
+        endInterviewSession({
+          sessionId: 'session-123',
+          userId: 'someone-else',
+        }),
+      ).rejects.toThrow(/Unauthorized/);
+
+      sessionFindUniqueMock.mockResolvedValueOnce(null);
+      await expect(
+        endInterviewSession({ sessionId: 'missing', userId: 'user-456' }),
+      ).rejects.toThrow(/not found/);
+
+      expect(sessionUpdateMock).not.toHaveBeenCalled();
+    });
   });
 });

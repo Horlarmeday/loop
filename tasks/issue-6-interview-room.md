@@ -66,8 +66,8 @@ descendant combinator, so the rule becomes `.springboot .failure { … }`. Since
 `.springboot` element exists, **`.failure` never matches** in the export as
 delivered — the three failure states are rendering unstyled layout.
 
-- [ ] Delete the stray line
-- [ ] Re-render and confirm the three failure states now pick up `.failure` layout
+- [x] Delete the stray line
+- [x] Re-render and confirm the three failure states now pick up `.failure` layout
 
 AC: the failure states render with their intended grid and gap; no invalid
 selector remains in the file.
@@ -83,8 +83,10 @@ with its control via `for`/`id`, and zero 'no label associated' console issues o
 any screen built from them." The first screen built under that requirement ships
 with one broken.
 
-- [ ] Fix to `for="probe-answer"`
-- [ ] Confirm zero "no label associated with a form field" issues across all 12 states
+- [x] Fix to `for="probe-answer"`
+- [x] Confirm zero "no label associated with a form field" issues across all 12 states
+      — all five textareas now pair via `for`/`id`; browser confirmation pending
+      with the §6 browser pass
 
 AC: Chrome reports zero label-association issues on the export and on the shipped room.
 
@@ -111,16 +113,16 @@ because a delivered design state has no producer.
 
 No route can end a session. `MANUAL_END` exists in the machine and nothing reaches it.
 
-- [ ] `POST /api/sessions/[id]/end` → `endInterviewSession({ sessionId, userId })`
+- [x] `POST /api/sessions/[id]/end` → `endInterviewSession({ sessionId, userId })`
       in `src/lib/interview/service.ts`
-- [ ] Service: load session, guard `NOT_FOUND` / `FORBIDDEN` / `NOT_ACTIVE`,
+- [x] Service: load session, guard `NOT_FOUND` / `FORBIDDEN` / `NOT_ACTIVE`,
       rehydrate or parse state, dispatch `next(state, { type: 'FINISH', reason: 'MANUAL_END' })`
-- [ ] Persist `status: COMPLETED`, `endedAt`, `state`, in one transaction, guarded
-      on `status: 'ACTIVE'` (matching the existing optimistic-write pattern)
-- [ ] Count substantive answers (USER messages) into the persisted state so the
+- [x] Persist `status: COMPLETED`, `endedAt`, `state`, guarded on `status: 'ACTIVE'`
+      (single update, so no transaction needed — see Review)
+- [x] Count substantive answers (USER messages) into the persisted state so the
       later Evaluator can apply ADR 0010's ≥3 threshold. **Do not** build the
       evaluation, the `ABANDONED` status, or the partial flag itself
-- [ ] Route maps `SessionError` codes to 404/403/409 exactly as the messages route does
+- [x] Route maps `SessionError` codes to 404/403/409 exactly as the messages route does
 
 AC: ending an active session returns 200 and leaves it `COMPLETED` with
 `completionReason: 'MANUAL_END'`; ending an already-completed session returns 409;
@@ -139,13 +141,13 @@ retry button cannot work against the current backend.**
 `ModelUnavailableError` (429/503) already does the right thing: rethrow, leave the
 session `ACTIVE`, persist nothing.
 
-- [ ] Treat `ModelResponseError` like the transient errors: leave the session
+- [x] Treat `ModelResponseError` like the transient errors: leave the session
       `ACTIVE`, do **not** persist the unresponded candidate turn, rethrow
-- [ ] Keep recording billed usage on the failure path — a blocked or truncated
+- [x] Keep recording billed usage on the failure path — a blocked or truncated
       response is still charged (the existing `! ` note explains why)
-- [ ] Session-creation failure (`createInterviewSession`) keeps marking `FAILED`;
+- [x] Session-creation failure (`createInterviewSession`) keeps marking `FAILED`;
       there is no turn to retry into and no room to return to
-- [ ] Update `src/lib/interview/service.test.ts` for the changed expectation
+- [x] Update `src/lib/interview/service.test.ts` for the changed expectation
 
 AC: after a 502 on a turn, the session is still `ACTIVE`, no orphan USER message
 exists, the same answer resubmits successfully, and billed usage is still recorded.
@@ -154,14 +156,14 @@ exists, the same answer resubmits successfully, and billed usage is still record
 
 `createSessionConfig` hardcodes `practice: false`, so state (h) is unreachable.
 
-- [ ] Extend `sessionConfigInputSchema` with `practice: z.boolean().default(false)`
+- [x] Extend `sessionConfigInputSchema` with `practice: z.boolean().default(false)`
       — still `.strict()`, and **difficulty stays absent from user input**
       (ADR 0009: the system owns difficulty)
-- [ ] `createSessionConfig` sets `practice` from input and, when practice is true,
-      a difficulty below `DEFAULT_DIFFICULTY`
-- [ ] Confirm `Session.practice` column and `config.practice` agree on write —
-      the existing `! ` note in `config.ts` explains why a silent default is unsafe
-- [ ] Extend `src/lib/session/config.test.ts`
+- [x] `createSessionConfig` sets `practice` from input and, when practice is true,
+      a difficulty below `DEFAULT_DIFFICULTY` (`PRACTICE_DIFFICULTY = 2`)
+- [x] Confirm `Session.practice` column and `config.practice` agree on write —
+      `createInterviewSession` already writes `practice: config.practice`
+- [x] Extend `src/lib/session/config.test.ts`
 
 AC: posting `practice: true` yields a session with `practice: true` on both the
 column and the config, and a difficulty below the default; omitting it yields
@@ -171,11 +173,13 @@ today's behaviour unchanged.
 
 The room loads at a URL and must render the right state on a cold reload.
 
-- [ ] `GET /api/sessions/[id]` already returns session + messages + parsed config;
-      confirm it also returns `state` (phase, `currentQuestion`, `isCompleted`)
-- [ ] Add the current prompt (latest ASSISTANT message) and the transcript array
+- [x] `GET /api/sessions/[id]` returns session + messages + parsed config.
+      **Deviation:** `state` is deliberately *not* returned — it carries
+      `turnCount`, `probesCount` and `questionIndex`, which G1 forbids. The room
+      derives what it needs from `status` and the prompt (see Review)
+- [x] Add the current prompt (latest ASSISTANT message) and the transcript array
       to the payload shape the room consumes
-- [ ] Do **not** leak `turnCap`, `probeBudget`, `turnCount`, `probesCount`,
+- [x] Do **not** leak `turnCap`, `probeBudget`, `turnCount`, `probesCount`,
       `questionIndex`, or `difficulty` to the client. See §4 G1 — these must not
       be visible **or inferable**, and shipping them in a JSON payload makes them
       inferable by anyone who opens devtools
@@ -455,3 +459,99 @@ Per the issue, explicitly:
 
 *Written as work lands — decisions taken, deviations from this plan, testing
 evidence, discovered limitations.*
+
+### §2 — Export defects (complete)
+
+**X1.** Deleted the stray `.springboot` at `:140`. Confirmed the mechanism before
+fixing: with no `{` following it, the parser joined it to the next selector as a
+descendant combinator, making the rule `.springboot .failure { … }`. Since no
+`.springboot` element exists in the document, the three failure states were
+rendering with no `.failure` layout at all. `.failure` now sits directly after
+`.dialog-actions` and applies.
+
+**X2.** `forgroep="probe-answer"` → `for="probe-answer"` at `:216`. All five
+textareas (`idle`, `long`, `probe`, `transcript`, `practice`) now pair via
+`for`/`id`. Browser confirmation of zero label-association issues is deferred to
+the §6 browser pass, since that is where the shipped room is exercised — the
+export itself is a design record, not shipped markup.
+
+### §3 — Backend (complete)
+
+**B1 — end-session endpoint.** `endInterviewSession` in `service.ts`, reached by
+`POST /api/sessions/[id]/end`. Loads the session, guards
+`NOT_FOUND`/`FORBIDDEN`/`NOT_ACTIVE`, parses or rehydrates state, dispatches
+`FINISH{MANUAL_END}`, and writes `COMPLETED` + `endedAt` + state guarded on
+`status: 'ACTIVE'`.
+
+*Deviation from plan:* the plan said "in one transaction". It is a single
+`session.update`, so a transaction would wrap one statement and buy nothing. The
+`status: 'ACTIVE'` guard in the `where` clause still gives the optimistic-write
+protection the plan wanted — a concurrent end or turn-cap completion loses the
+race rather than double-ending.
+
+The USER-message count is persisted onto state as `answerCount` for the later
+Evaluator. ADR 0010's ≥3 threshold is **not** applied here, no `ABANDONED` status
+was added, and nothing is evaluated — as scoped.
+
+**B2 — unusable response is now retryable.** `ModelResponseError` on the *turn*
+path no longer marks the session `FAILED` and no longer persists the unresponded
+candidate turn; it bills any carried usage and rethrows. `createInterviewSession`
+is unchanged and still fails the session, because a failed opening turn has no
+room to return to and no turn to retry into.
+
+This was the design/backend contradiction found during planning: the delivered
+`unusable-response` state says *"Retry to continue from here"*, but a `FAILED`
+session rejects the next answer with `NOT_ACTIVE`, so the designed button could
+not have worked. Two tests now cover it — one asserting the session stays ACTIVE
+with spend recorded and no message written, one driving a real resubmission of
+the same answer through to a successful probe.
+
+**B3 — practice creation.** `sessionConfigInputSchema` gains
+`practice: z.boolean().default(false)`, still `.strict()`. `createSessionConfig`
+sets difficulty to `PRACTICE_DIFFICULTY` (2) when practice is true, else
+`DEFAULT_DIFFICULTY` (3). Difficulty remains absent from user input — a test
+asserts a practice session *with* a supplied difficulty is still rejected, so the
+new flag did not open a back door to ADR 0009's rule.
+
+**B4 — session read.** `GET /api/sessions/[id]` now serialises deliberately
+instead of returning the raw row.
+
+*Deviation from plan:* the plan's checkbox said to confirm `state` is returned.
+It is not, and should not be — `state` carries `turnCount`, `probesCount` and
+`questionIndex`, every one of which G1 forbids. The previous
+`NextResponse.json(session)` was leaking all of them plus `difficulty`,
+`turnCap` and `probeBudget`. The room gets `status`, `practice`, the chosen
+config (topic/style/length), the current prompt and the transcript. A test
+asserts all six forbidden keys are absent from the serialised body.
+
+### Testing evidence
+
+```
+pnpm test        11 files, 129 passed (was 127)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
+
+Two pre-existing tests failed on first run and were corrected rather than
+worked around, because both asserted behaviour this issue deliberately changed:
+
+- `config.test.ts:18` — `toEqual(input)` broke once the schema defaults
+  `practice: false`. Now asserts the input fields plus the defaulted flag.
+- `route.test.ts:429` — `body.id` broke once B4 reshaped the GET payload. Now
+  asserts `body.sessionId`, `status`, and that the chosen config survives.
+
+**Not yet verified in a browser.** Everything above is Tier-1 only. The §6
+browser pass — real interview against Gemini, all 12 states observed, the three
+failures forced, contrast measured — has not run, and no UI exists to run it
+against yet.
+
+### Discovered limitations
+
+- `endInterviewSession` records `answerCount` but nothing defines "substantive".
+  Three one-word replies satisfy it, which ADR 0010 explicitly flags as a
+  problem. The definition belongs with the Evaluator that consumes it.
+- The GET payload now omits `state` entirely, so a room resuming mid-interview
+  cannot tell `ASKING` from `PROBING` — it only knows the latest prompt. If the
+  follow-up marker must survive a reload, the phase needs to reach the client in
+  a form that does not carry counts (a boolean, not `probesCount`).

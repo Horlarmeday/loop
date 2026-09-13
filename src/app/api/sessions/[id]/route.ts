@@ -14,7 +14,34 @@ export async function GET(
 
   try {
     const session = await getSessionWithConfig(id, user.id);
-    return NextResponse.json(session);
+
+    // ! Serialise deliberately, never the raw row. turnCap, probeBudget,
+    // ! turnCount, probesCount, questionIndex and difficulty must not be
+    // ! visible OR inferable in the room ([[adr-0005]]); shipping them in JSON
+    // ! makes them readable in devtools. The user only gets back what they chose.
+    const messages = session.messages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      createdAt: m.createdAt,
+    }));
+    const prompt = [...messages].reverse().find((m) => m.role === 'ASSISTANT');
+
+    return NextResponse.json({
+      sessionId: session.id,
+      status: session.status,
+      practice: session.practice,
+      startedAt: session.startedAt,
+      endedAt: session.endedAt,
+      config: {
+        topic: session.config.topic,
+        style: session.config.style,
+        length: session.config.length,
+        practice: session.config.practice,
+      },
+      prompt: prompt ? { id: prompt.id, content: prompt.content } : null,
+      transcript: messages,
+    });
   } catch (error) {
     if (error instanceof SessionConfigError) {
       return NextResponse.json(

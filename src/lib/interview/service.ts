@@ -470,10 +470,29 @@ export async function advanceInterviewSession(opts: {
       throw error;
     }
 
-    const failedUsage =
-      error instanceof ModelResponseError ? error.usage : null;
+    if (error instanceof ModelResponseError) {
+      // ! An unusable response is retryable from the room, so the session stays
+      // ! ACTIVE and the unresponded turn is NOT persisted — a FAILED session
+      // ! rejects the next answer with NOT_ACTIVE and strands the user on a
+      // ! Retry button that cannot work. Usage is still recorded: a blocked or
+      // ! truncated response is billed even though it produced nothing.
+      if (error.usage) {
+        await prisma.session
+          .update({
+            where: { id: session.id, status: 'ACTIVE' },
+            data: {
+              tokensIn: { increment: error.usage.tokensIn },
+              tokensOut: { increment: error.usage.tokensOut },
+              costUsd: { increment: calculateCostUsd(model, error.usage) },
+            },
+          })
+          .catch(() => undefined);
+      }
 
-    // Persist candidate message and mark session failed with any billed spend
+      throw error;
+    }
+
+    // Persist candidate message and mark session failed on an unrecognised fault
     await prisma
       .$transaction([
         prisma.message.create({
@@ -493,13 +512,6 @@ export async function advanceInterviewSession(opts: {
             status: 'FAILED',
             endedAt: new Date(),
             state: state as object,
-            ...(failedUsage
-              ? {
-                  tokensIn: { increment: failedUsage.tokensIn },
-                  tokensOut: { increment: failedUsage.tokensOut },
-                  costUsd: { increment: calculateCostUsd(model, failedUsage) },
-                }
-              : {}),
           },
         }),
       ])
@@ -507,6 +519,70 @@ export async function advanceInterviewSession(opts: {
 
     throw error;
   }
+}
+
+/**
+ * Ends an active interview session at the user's request ([[adr-0010]]).
+ * Dispatches FINISH{MANUAL_END} and marks the session COMPLETED.
+ *
+ * Records how many substantive answers the session collected so the Evaluator
+ * can later apply the partial-evaluation threshold. Nothing is evaluated here.
+ */
+export async function endInterviewSession(opts: {
+  sessionId: string;
+  userId: string;
+}): Promise<{
+  session: { id: string; status: string; endedAt: Date | null };
+  state: InterviewState;
+  answerCount: number;
+}> {
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+    include: { messages: { orderBy: { createdAt: 'asc' } } },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.status !== 'ACTIVE') {
+    throw new SessionError(
+      'NOT_ACTIVE',
+      `Cannot end a ${session.status} session`,
+    );
+  }
+
+  const config = parseSessionConfig(session.config);
+  const parsedState = parseInterviewState(session.state);
+  const currentState =
+    parsedState ??
+    rehydrateInterviewState({
+      config,
+      messages: session.messages,
+      seedQuestions: SEED_QUESTIONS,
+      sessionStatus: session.status,
+    });
+
+  const state = next(currentState, { type: 'FINISH', reason: 'MANUAL_END' });
+  const answerCount = session.messages.filter((m) => m.role === 'USER').length;
+
+  const updated = await prisma.session.update({
+    where: { id: session.id, status: 'ACTIVE' },
+    data: {
+      status: 'COMPLETED',
+      endedAt: new Date(),
+      state: { ...state, answerCount } as object,
+    },
+  });
+
+  return { session: updated, state, answerCount };
 }
 
 /**

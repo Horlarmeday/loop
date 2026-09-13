@@ -15,7 +15,7 @@ describe('sessionConfigInputSchema', () => {
       length: 'standard',
     };
     const parsed = sessionConfigInputSchema.parse(input);
-    expect(parsed).toEqual(input);
+    expect(parsed).toEqual({ ...input, practice: false });
   });
 
   it('rejects user-selected difficulty to preserve verdict integrity (ADR-0009)', () => {
@@ -26,6 +26,23 @@ describe('sessionConfigInputSchema', () => {
       difficulty: 1, // User attempting to pick easy session
     };
     expect(() => sessionConfigInputSchema.parse(input)).toThrow();
+  });
+
+  it('accepts an explicit practice opt-in and defaults it to false', () => {
+    const optedIn = sessionConfigInputSchema.parse({
+      topic: 'system-design',
+      style: 'startup',
+      length: 'standard',
+      practice: true,
+    });
+    expect(optedIn.practice).toBe(true);
+
+    const omitted = sessionConfigInputSchema.parse({
+      topic: 'system-design',
+      style: 'startup',
+      length: 'standard',
+    });
+    expect(omitted.practice).toBe(false);
   });
 
   it('rejects invalid style or length values', () => {
@@ -100,6 +117,43 @@ describe('createSessionConfig', () => {
     });
     expect(configStandard.probeBudget).toBe(2);
     expect(configStandard.turnCap).toBe(16);
+  });
+});
+
+describe('createSessionConfig — practice ([[adr-0009]])', () => {
+  it('runs a practice session below the default difficulty', () => {
+    const practice = createSessionConfig({
+      topic: 'system-design',
+      style: 'startup',
+      length: 'quick',
+      practice: true,
+    });
+
+    expect(practice.practice).toBe(true);
+    expect(practice.difficulty).toBeLessThan(DEFAULT_DIFFICULTY);
+  });
+
+  it('leaves a normal session at the default difficulty', () => {
+    const normal = createSessionConfig({
+      topic: 'system-design',
+      style: 'startup',
+      length: 'quick',
+    });
+
+    expect(normal.practice).toBe(false);
+    expect(normal.difficulty).toBe(DEFAULT_DIFFICULTY);
+  });
+
+  it('still refuses a user-supplied difficulty on a practice session', () => {
+    expect(() =>
+      createSessionConfig({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'quick',
+        practice: true,
+        difficulty: 1,
+      }),
+    ).toThrow();
   });
 });
 

@@ -41,8 +41,13 @@ export const sessionConfigInputSchema = z
     length: z.enum(SESSION_LENGTHS, {
       message: "Length must be 'quick', 'standard', or 'deep'",
     }),
+    practice: z.boolean().default(false),
   })
   .strict();
+
+// ! Practice runs below the system difficulty ([[adr-0009]]). Difficulty stays
+// ! system-owned either way — the user opts into practice, never into a number.
+export const PRACTICE_DIFFICULTY = 2;
 
 export const DEFAULT_LIMITS_BY_LENGTH: Record<
   SessionLength,
@@ -88,8 +93,7 @@ export function createSessionConfig(input: unknown): SessionConfig {
   const limits = DEFAULT_LIMITS_BY_LENGTH[parsedInput.length];
   return sessionConfigSchema.parse({
     ...parsedInput,
-    difficulty: DEFAULT_DIFFICULTY,
-    practice: false,
+    difficulty: parsedInput.practice ? PRACTICE_DIFFICULTY : DEFAULT_DIFFICULTY,
     probeBudget: limits.probeBudget,
     turnCap: limits.turnCap,
   });
