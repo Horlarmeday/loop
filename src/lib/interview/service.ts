@@ -1,7 +1,11 @@
 import { prisma } from '@/lib/db';
 import { getModel } from '@/lib/model';
 import { calculateCostUsd } from '@/lib/model/pricing';
-import { ModelResponseError } from '@/lib/model/types';
+import {
+  ModelResponseError,
+  ModelUnavailableError,
+  type ChatMessage,
+} from '@/lib/model/types';
 import {
   createSessionConfig,
   parseSessionConfig,
@@ -9,8 +13,21 @@ import {
   type SessionConfig,
   type SessionConfigInput,
 } from '@/lib/session';
+import {
+  initInterviewState,
+  next,
+  parseInterviewState,
+  rehydrateInterviewState,
+  shouldProbe,
+  type InterviewState,
+} from './machine';
 import { assembleInterviewerPrompt } from './prompt';
-import { getSeedQuestion, type SeedQuestion } from './questions';
+import {
+  getNextSeedQuestion,
+  getSeedQuestion,
+  SEED_QUESTIONS,
+  type SeedQuestion,
+} from './questions';
 
 const MODEL_TIMEOUT_MS = 30_000;
 
@@ -25,6 +42,7 @@ export interface CreateInterviewSessionResult {
     costUsd: number;
     practice: boolean;
     config: SessionConfig;
+    state?: InterviewState | null;
   };
   question: SeedQuestion;
   message: {
@@ -39,10 +57,43 @@ export interface CreateInterviewSessionResult {
   };
 }
 
+export interface AdvanceInterviewSessionResult {
+  session: {
+    id: string;
+    userId: string;
+    type: string;
+    status: string;
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number;
+    practice: boolean;
+    config: SessionConfig;
+    state: InterviewState;
+  };
+  userMessage: {
+    id: string;
+    role: string;
+    content: string;
+    createdAt: Date;
+  };
+  interviewerMessage: {
+    id: string;
+    role: string;
+    content: string;
+    conceptId: string | null;
+    tokensIn: number | null;
+    tokensOut: number | null;
+    createdAt: Date;
+  } | null;
+  state: InterviewState;
+  isCompleted: boolean;
+}
+
 /**
  * Creates an interview Session with validated config and runs the opening interviewer turn.
  * Difficulty is system-owned ([[adr-0009]]) and defaulted to 3.
  * Concept binding is established on the first generated question.
+ * State machine is initialized in ASKING phase.
  * Tokens accumulate on the Session.
  */
 export async function createInterviewSession(opts: {
@@ -52,6 +103,10 @@ export async function createInterviewSession(opts: {
 }): Promise<CreateInterviewSessionResult> {
   const config = createSessionConfig(opts.input);
   const question = getSeedQuestion(config.topic);
+  const initialState = initInterviewState({
+    config,
+    initialQuestion: question,
+  });
 
   const session = await prisma.session.create({
     data: {
@@ -59,6 +114,7 @@ export async function createInterviewSession(opts: {
       type: 'INTERVIEW',
       status: 'ACTIVE',
       config: config as object,
+      state: initialState as object,
       practice: config.practice,
       tokensIn: 0,
       tokensOut: 0,
@@ -122,6 +178,7 @@ export async function createInterviewSession(opts: {
       session: {
         ...updatedSession,
         config: parseSessionConfig(updatedSession.config),
+        state: initialState,
       },
       question,
       message,
@@ -147,6 +204,305 @@ export async function createInterviewSession(opts: {
             : {}),
         },
       })
+      .catch(() => undefined);
+
+    throw error;
+  }
+}
+
+/**
+ * Advances an interview session by recording the candidate's answer, advancing the
+ * state machine (ASKING -> ANSWERED -> PROBING* -> SCORING), and executing the interviewer
+ * follow-up turn if not completed.
+ */
+export async function advanceInterviewSession(opts: {
+  sessionId: string;
+  userId: string;
+  content: string;
+  signal?: AbortSignal;
+}): Promise<AdvanceInterviewSessionResult> {
+  const content = opts.content.trim();
+  if (!content) {
+    throw new SessionError('EMPTY_CONTENT', 'Answer content cannot be empty');
+  }
+
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+    include: {
+      messages: {
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.status !== 'ACTIVE') {
+    throw new SessionError(
+      'NOT_ACTIVE',
+      `Cannot record answer on ${session.status} session`,
+    );
+  }
+
+  const config = parseSessionConfig(session.config);
+
+  // Load existing state snapshot or rehydrate from message history
+  let state: InterviewState;
+  const parsedState = parseInterviewState(session.state);
+  if (parsedState) {
+    state = parsedState;
+  } else {
+    state = rehydrateInterviewState({
+      config,
+      messages: session.messages,
+      seedQuestions: SEED_QUESTIONS,
+      sessionStatus: session.status,
+    });
+  }
+
+  const answeredConceptId = state.currentQuestion.conceptId;
+
+  // 1. Dispatch candidate answer
+  state = next(state, { type: 'CANDIDATE_ANSWER', content });
+
+  // 2. If turn cap was reached on candidate answer or no budget remains for a candidate answer
+  if (
+    state.isCompleted ||
+    state.phase === 'SCORING' ||
+    state.turnCount + 1 >= state.config.turnCap
+  ) {
+    if (!state.isCompleted) {
+      state = next(state, { type: 'FINISH', reason: 'TURN_CAP_REACHED' });
+    }
+
+    const [userMsg, updatedSession] = await prisma.$transaction([
+      prisma.message.create({
+        data: {
+          sessionId: session.id,
+          userId: opts.userId,
+          role: 'USER',
+          content,
+          conceptId: answeredConceptId,
+          tokensIn: 0,
+          tokensOut: 0,
+        },
+      }),
+      prisma.session.update({
+        where: { id: session.id, status: 'ACTIVE' },
+        data: {
+          status: 'COMPLETED',
+          endedAt: new Date(),
+          state: state as object,
+        },
+      }),
+    ]);
+
+    return {
+      session: {
+        ...updatedSession,
+        config,
+        state,
+      },
+      userMessage: userMsg,
+      interviewerMessage: null,
+      state,
+      isCompleted: true,
+    };
+  }
+
+  // 3. Interview continues: determine if we should probe or advance question
+  const model = getModel('interviewer');
+  let targetQuestion = state.currentQuestion;
+  const isProbeTurn = shouldProbe(state);
+
+  if (!isProbeTurn) {
+    // Probe budget exhausted: try to pick next unasked question for this topic
+    const nextQ = getNextSeedQuestion(config.topic, state.askedQuestionIds);
+    if (!nextQ) {
+      // Questions exhausted -> finish gracefully
+      state = next(state, { type: 'FINISH', reason: 'QUESTIONS_EXHAUSTED' });
+
+      const [userMsg, updatedSession] = await prisma.$transaction([
+        prisma.message.create({
+          data: {
+            sessionId: session.id,
+            userId: opts.userId,
+            role: 'USER',
+            content,
+            conceptId: answeredConceptId,
+            tokensIn: 0,
+            tokensOut: 0,
+          },
+        }),
+        prisma.session.update({
+          where: { id: session.id, status: 'ACTIVE' },
+          data: {
+            status: 'COMPLETED',
+            endedAt: new Date(),
+            state: state as object,
+          },
+        }),
+      ]);
+
+      return {
+        session: {
+          ...updatedSession,
+          config,
+          state,
+        },
+        userMessage: userMsg,
+        interviewerMessage: null,
+        state,
+        isCompleted: true,
+      };
+    }
+
+    targetQuestion = nextQ;
+  }
+
+  // 4. Assemble transcript for model
+  const transcript: ChatMessage[] = [
+    ...session.messages.map((m) => ({
+      role: m.role.toLowerCase() as 'assistant' | 'user',
+      content: m.content,
+    })),
+    { role: 'user', content },
+  ];
+
+  const { system, messages } = assembleInterviewerPrompt({
+    config,
+    question: targetQuestion,
+    transcript,
+  });
+
+  const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
+  const signal = opts.signal
+    ? AbortSignal.any([opts.signal, timeout])
+    : timeout;
+
+  try {
+    const { text, usage } = await model.generate({
+      system,
+      messages,
+      temperature: 0.7,
+      signal,
+    });
+
+    const tokensIn = usage?.tokensIn ?? 0;
+    const tokensOut = usage?.tokensOut ?? 0;
+    const cost = calculateCostUsd(model, usage);
+
+    // Step state machine with interviewer response
+    if (isProbeTurn) {
+      state = next(state, { type: 'INTERVIEWER_PROBE', content: text });
+    } else {
+      state = next(state, { type: 'NEXT_QUESTION', question: targetQuestion });
+    }
+
+    const isNowCompleted = state.isCompleted || state.phase === 'SCORING';
+
+    const [userMsg, interviewerMsg, updatedSession] = await prisma.$transaction(
+      [
+        prisma.message.create({
+          data: {
+            sessionId: session.id,
+            userId: opts.userId,
+            role: 'USER',
+            content,
+            conceptId: answeredConceptId,
+            tokensIn: 0,
+            tokensOut: 0,
+          },
+        }),
+        prisma.message.create({
+          data: {
+            sessionId: session.id,
+            userId: opts.userId,
+            role: 'ASSISTANT',
+            content: text,
+            conceptId: targetQuestion.conceptId,
+            provider: model.provider,
+            model: model.model,
+            tokensIn,
+            tokensOut,
+          },
+        }),
+        prisma.session.update({
+          where: { id: session.id, status: 'ACTIVE' },
+          data: {
+            tokensIn: { increment: tokensIn },
+            tokensOut: { increment: tokensOut },
+            costUsd: { increment: cost },
+            state: state as object,
+            ...(isNowCompleted
+              ? { status: 'COMPLETED', endedAt: new Date() }
+              : {}),
+          },
+        }),
+      ],
+    );
+
+    return {
+      session: {
+        ...updatedSession,
+        config,
+        state,
+      },
+      userMessage: userMsg,
+      interviewerMessage: interviewerMsg,
+      state,
+      isCompleted: isNowCompleted,
+    };
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) {
+      // ! Transient provider error (quota 429, overload 503, transport):
+      // ! Do NOT fail the session or persist unresponded candidate turns.
+      // ! Rethrow so the route handler can return 429/503 with Retry-After.
+      throw error;
+    }
+
+    const failedUsage =
+      error instanceof ModelResponseError ? error.usage : null;
+
+    // Persist candidate message and mark session failed with any billed spend
+    await prisma
+      .$transaction([
+        prisma.message.create({
+          data: {
+            sessionId: session.id,
+            userId: opts.userId,
+            role: 'USER',
+            content,
+            conceptId: answeredConceptId,
+            tokensIn: 0,
+            tokensOut: 0,
+          },
+        }),
+        prisma.session.update({
+          where: { id: session.id, status: 'ACTIVE' },
+          data: {
+            status: 'FAILED',
+            endedAt: new Date(),
+            state: state as object,
+            ...(failedUsage
+              ? {
+                  tokensIn: { increment: failedUsage.tokensIn },
+                  tokensOut: { increment: failedUsage.tokensOut },
+                  costUsd: { increment: calculateCostUsd(model, failedUsage) },
+                }
+              : {}),
+          },
+        }),
+      ])
       .catch(() => undefined);
 
     throw error;

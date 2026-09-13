@@ -8,6 +8,8 @@ export interface SessionConfig {
   length: SessionLength;
   difficulty: number;
   practice: boolean;
+  probeBudget: number;
+  turnCap: number;
 }
 
 export interface SessionConfigInput {

@@ -1,4 +1,4 @@
-import { SessionError } from '@/lib/session/errors';
+import { SessionError } from '../session/errors';
 
 export interface SeedQuestion {
   id: string;
@@ -173,6 +173,23 @@ export function getSeedQuestion(
       'UNKNOWN_TOPIC',
       `No seed question found for topic '${topicId}'`,
     );
+  }
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+/**
+ * Returns an unasked seed question for the given topic, or null if all questions
+ * in the seed bank have already been asked in this session.
+ */
+export function getNextSeedQuestion(
+  topicId: string,
+  askedQuestionIds: string[],
+): SeedQuestion | null {
+  const candidates = SEED_QUESTIONS.filter(
+    (q) => q.topicId === topicId && !askedQuestionIds.includes(q.id),
+  );
+  if (candidates.length === 0) {
+    return null;
   }
   return candidates[Math.floor(Math.random() * candidates.length)];
 }

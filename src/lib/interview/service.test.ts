@@ -34,10 +34,16 @@ vi.mock('@/lib/model', () => ({
   },
 }));
 
-const { createInterviewSession, recordCandidateAnswer, getSessionWithConfig } =
-  await import('./service');
+const {
+  createInterviewSession,
+  advanceInterviewSession,
+  recordCandidateAnswer,
+  getSessionWithConfig,
+} = await import('./service');
 const { SessionConfigError } = await import('@/lib/session/config');
-const { ModelResponseError } = await import('@/lib/model/types');
+const { ModelResponseError, ModelUnavailableError } = await import(
+  '@/lib/model/types'
+);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -107,6 +113,8 @@ describe('createInterviewSession', () => {
           length: 'standard',
           difficulty: 3,
           practice: false,
+          probeBudget: 2,
+          turnCap: 16,
         },
       }),
     });
@@ -333,5 +341,273 @@ describe('getSessionWithConfig', () => {
     expect(result.id).toBe('session-123');
     expect(result.config.difficulty).toBe(4);
     expect(result.messages).toHaveLength(2);
+  });
+});
+
+describe('advanceInterviewSession', () => {
+  const activeSessionWithState = {
+    id: 'session-123',
+    userId: 'user-456',
+    status: 'ACTIVE',
+    tokensIn: 50,
+    tokensOut: 30,
+    costUsd: 0.000025,
+    practice: false,
+    config: {
+      topic: 'system-design',
+      style: 'startup',
+      length: 'quick', // probeBudget: 1, turnCap: 8
+      difficulty: 3,
+      practice: false,
+      probeBudget: 1,
+      turnCap: 8,
+    },
+    state: {
+      phase: 'ASKING',
+      config: {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'quick',
+        difficulty: 3,
+        practice: false,
+        probeBudget: 1,
+        turnCap: 8,
+      },
+      currentQuestion: {
+        id: 'seed-sys-cache-inv',
+        topicId: 'system-design',
+        conceptId: 'cache-invalidation',
+        prompt: 'Design cache invalidation across distributed caches.',
+        focalPoints: ['Write-through vs write-back'],
+      },
+      questionIndex: 0,
+      probesCount: 0,
+      turnCount: 1,
+      askedQuestionIds: ['seed-sys-cache-inv'],
+      isCompleted: false,
+    },
+    messages: [
+      {
+        id: 'm1',
+        role: 'ASSISTANT',
+        content: 'Design cache invalidation across distributed caches.',
+        conceptId: 'cache-invalidation',
+        createdAt: new Date('2026-09-13T07:00:00Z'),
+      },
+    ],
+  };
+
+  it('records candidate answer, steps machine to PROBING, calls model for probe, and accumulates spend', async () => {
+    sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+    generateMock.mockResolvedValueOnce({
+      text: 'What happens during a cache stampede if a hot key expires?',
+      usage: { tokensIn: 80, tokensOut: 25 },
+    });
+
+    const result = await advanceInterviewSession({
+      sessionId: 'session-123',
+      userId: 'user-456',
+      content: 'We use write-through caching with Redis.',
+    });
+
+    // Model called with prompt
+    expect(generateMock).toHaveBeenCalledTimes(1);
+
+    // Messages persisted and spend accumulated in transaction
+    expect(transactionMock).toHaveBeenCalled();
+    expect(result.state.phase).toBe('PROBING');
+    expect(result.state.probesCount).toBe(1);
+    expect(result.state.turnCount).toBe(3);
+    expect(result.isCompleted).toBe(false);
+    expect(result.userMessage.content).toBe(
+      'We use write-through caching with Redis.',
+    );
+    expect(result.interviewerMessage?.content).toContain('cache stampede');
+  });
+
+  it('handles question-shaped candidate answer cleanly and generates interviewer redirect', async () => {
+    sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+    generateMock.mockResolvedValueOnce({
+      text: "I'd like to hear your thinking on that. How would you choose between the two?",
+      usage: { tokensIn: 85, tokensOut: 20 },
+    });
+
+    const result = await advanceInterviewSession({
+      sessionId: 'session-123',
+      userId: 'user-456',
+      content: "I'm not sure — is it write-through or write-behind?",
+    });
+
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    expect(result.interviewerMessage?.content).toContain(
+      "I'd like to hear your thinking on that",
+    );
+    expect(result.state.phase).toBe('PROBING');
+    expect(result.isCompleted).toBe(false);
+  });
+
+  it('forces completion when turnCap is reached on candidate answer', async () => {
+    const sessionNearCap = {
+      ...activeSessionWithState,
+      state: {
+        ...activeSessionWithState.state,
+        turnCount: 7, // turnCap is 8, so candidate answer becomes turn 8!
+      },
+    };
+    sessionFindUniqueMock.mockResolvedValueOnce(sessionNearCap);
+
+    const result = await advanceInterviewSession({
+      sessionId: 'session-123',
+      userId: 'user-456',
+      content: 'Final answer hitting the turn cap.',
+    });
+
+    // Should NOT call model because interview completed immediately
+    expect(generateMock).not.toHaveBeenCalled();
+
+    expect(result.state.phase).toBe('SCORING');
+    expect(result.state.turnCount).toBe(8);
+    expect(result.isCompleted).toBe(true);
+    expect(result.interviewerMessage).toBeNull();
+    expect(sessionUpdateMock).toHaveBeenCalledWith({
+      where: { id: 'session-123', status: 'ACTIVE' },
+      data: expect.objectContaining({
+        status: 'COMPLETED',
+        endedAt: expect.any(Date),
+      }),
+    });
+  });
+
+  it('advances to next question when probe budget is exhausted and questions remain', async () => {
+    const sessionProbeExhausted = {
+      ...activeSessionWithState,
+      state: {
+        ...activeSessionWithState.state,
+        phase: 'PROBING',
+        probesCount: 1, // Budget is 1, so 1 probe was already asked
+        turnCount: 3,
+      },
+    };
+    sessionFindUniqueMock.mockResolvedValueOnce(sessionProbeExhausted);
+    generateMock.mockResolvedValueOnce({
+      text: 'Our primary database is saturated with read queries. How would you scale reads?',
+      usage: { tokensIn: 90, tokensOut: 30 },
+    });
+
+    const result = await advanceInterviewSession({
+      sessionId: 'session-123',
+      userId: 'user-456',
+      content: 'Answer to probe 1.',
+    });
+
+    expect(result.state.phase).toBe('ASKING');
+    expect(result.state.questionIndex).toBe(1);
+    expect(result.state.probesCount).toBe(0);
+    expect(result.state.currentQuestion.id).toBe('seed-sys-scaling-reads');
+    expect(result.interviewerMessage?.content).toContain('scale reads');
+    expect(result.interviewerMessage?.conceptId).toBe('scaling-reads');
+    // Candidate's answer to Question 1 must be stamped with Question 1's conceptId, NOT Question 2's
+    expect(messageCreateMock).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        role: 'USER',
+        conceptId: 'cache-invalidation',
+      }),
+    });
+  });
+
+  it('completes gracefully when questions in seed bank for topic are exhausted', async () => {
+    const sessionAllQuestionsAsked = {
+      ...activeSessionWithState,
+      state: {
+        ...activeSessionWithState.state,
+        phase: 'PROBING',
+        probesCount: 1,
+        turnCount: 4,
+        // Both system-design seed questions have been asked
+        askedQuestionIds: ['seed-sys-cache-inv', 'seed-sys-scaling-reads'],
+      },
+    };
+    sessionFindUniqueMock.mockResolvedValueOnce(sessionAllQuestionsAsked);
+
+    const result = await advanceInterviewSession({
+      sessionId: 'session-123',
+      userId: 'user-456',
+      content: 'Answer to second question probe.',
+    });
+
+    // No more questions available -> completes gracefully
+    expect(generateMock).not.toHaveBeenCalled();
+    expect(result.state.phase).toBe('SCORING');
+    expect(result.isCompleted).toBe(true);
+    expect(result.interviewerMessage).toBeNull();
+    expect(sessionUpdateMock).toHaveBeenCalledWith({
+      where: { id: 'session-123', status: 'ACTIVE' },
+      data: expect.objectContaining({
+        status: 'COMPLETED',
+        endedAt: expect.any(Date),
+      }),
+    });
+  });
+
+  it('records candidate answer, marks session FAILED, and bills spend on model failure', async () => {
+    sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+    generateMock.mockRejectedValueOnce(
+      new ModelResponseError('gemini/gemini-3.8-flash returned no text', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        blockReason: 'SAFETY',
+        usage: { tokensIn: 110, tokensOut: 0 },
+      }),
+    );
+
+    await expect(
+      advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: 'Valid candidate answer',
+      }),
+    ).rejects.toThrowError(ModelResponseError);
+
+    expect(sessionUpdateMock).toHaveBeenCalledWith({
+      where: { id: 'session-123', status: 'ACTIVE' },
+      data: expect.objectContaining({
+        status: 'FAILED',
+        tokensIn: { increment: 110 },
+      }),
+    });
+  });
+
+  it('does NOT mark session FAILED or persist user message on ModelUnavailableError', async () => {
+    sessionFindUniqueMock.mockResolvedValueOnce(activeSessionWithState);
+    generateMock.mockRejectedValueOnce(
+      new ModelUnavailableError('gemini/gemini-3.8-flash quota exhausted', {
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        quotaExhausted: true,
+        retryAfterSeconds: 30,
+      }),
+    );
+
+    await expect(
+      advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: 'Valid candidate answer',
+      }),
+    ).rejects.toThrowError(ModelUnavailableError);
+
+    // Session must stay ACTIVE and un-updated so the caller can retry
+    expect(sessionUpdateMock).not.toHaveBeenCalled();
+    expect(messageCreateMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects empty candidate answer', async () => {
+    await expect(
+      advanceInterviewSession({
+        sessionId: 'session-123',
+        userId: 'user-456',
+        content: '   ',
+      }),
+    ).rejects.toThrow(/empty/i);
   });
 });

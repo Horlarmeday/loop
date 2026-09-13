@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SEED_TOPIC_IDS } from '@/lib/interview/questions';
-import type { SessionConfig } from './types';
+import type { SessionConfig, SessionLength } from './types';
 
 export const DEFAULT_DIFFICULTY = 3;
 
@@ -44,31 +44,54 @@ export const sessionConfigInputSchema = z
   })
   .strict();
 
+export const DEFAULT_LIMITS_BY_LENGTH: Record<
+  SessionLength,
+  { probeBudget: number; turnCap: number }
+> = {
+  quick: { probeBudget: 1, turnCap: 8 },
+  standard: { probeBudget: 2, turnCap: 16 },
+  deep: { probeBudget: 3, turnCap: 26 },
+};
+
 /**
  * Full session config schema stored in Postgres.
  * Parsed on every read to ensure boundary correctness.
  */
-export const sessionConfigSchema = z.object({
-  topic: z.enum(SEED_TOPIC_IDS),
-  style: z.enum(SESSION_STYLES),
-  length: z.enum(SESSION_LENGTHS),
-  difficulty: z.number().int().min(1).max(5).default(DEFAULT_DIFFICULTY),
-  // ! No default: `practice` also lives as a Session column and drives the
-  // ! Readiness Verdict exclusion ([[adr-0009]]). Defaulting a missing value to
-  // ! false would let a practice row silently read as a scored one.
-  practice: z.boolean(),
-});
+export const sessionConfigSchema = z
+  .object({
+    topic: z.enum(SEED_TOPIC_IDS),
+    style: z.enum(SESSION_STYLES),
+    length: z.enum(SESSION_LENGTHS),
+    difficulty: z.number().int().min(1).max(5).default(DEFAULT_DIFFICULTY),
+    // ! No default: `practice` also lives as a Session column and drives the
+    // ! Readiness Verdict exclusion ([[adr-0009]]). Defaulting a missing value to
+    // ! false would let a practice row silently read as a scored one.
+    practice: z.boolean(),
+    probeBudget: z.number().int().min(0).optional(),
+    turnCap: z.number().int().min(1).optional(),
+  })
+  .transform((data) => {
+    const limits = DEFAULT_LIMITS_BY_LENGTH[data.length];
+    return {
+      ...data,
+      probeBudget: data.probeBudget ?? limits.probeBudget,
+      turnCap: data.turnCap ?? limits.turnCap,
+    };
+  });
 
 /**
  * Builds a validated SessionConfig from user input, attaching system-owned
- * default difficulty and practice flag.
+ * default difficulty, practice flag, probeBudget, and turnCap.
  */
 export function createSessionConfig(input: unknown): SessionConfig {
   const parsedInput = sessionConfigInputSchema.parse(input);
+  const limits = DEFAULT_LIMITS_BY_LENGTH[parsedInput.length];
   return sessionConfigSchema.parse({
     ...parsedInput,
     difficulty: DEFAULT_DIFFICULTY,
     practice: false,
+    probeBudget: limits.probeBudget,
+    turnCap: limits.turnCap,
   });
 }
 

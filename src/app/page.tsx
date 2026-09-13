@@ -23,18 +23,38 @@ interface SessionResponse {
   };
 }
 
+interface DialogueItem {
+  id: string;
+  role: 'ASSISTANT' | 'USER';
+  content: string;
+  conceptId?: string | null;
+}
+
 interface AnswerResponse {
   messageId: string;
   sessionId: string;
   role: string;
   content: string;
+  phase: string;
+  isCompleted: boolean;
+  tokensIn?: number;
+  tokensOut?: number;
+  costUsd?: number;
+  interviewerMessage?: {
+    id: string;
+    role: string;
+    content: string;
+    conceptId: string | null;
+    tokensIn?: number | null;
+    tokensOut?: number | null;
+  } | null;
 }
 
 export default function Home() {
   const [verifyResult, setVerifyResult] = useState('');
   const [verifyPending, setVerifyPending] = useState(false);
 
-  // Issue 4 state
+  // Issue 4 & 5 state
   const [topic, setTopic] = useState('system-design');
   const [style, setStyle] = useState<SessionStyle>('startup');
   const [length, setLength] = useState<SessionLength>('standard');
@@ -42,10 +62,14 @@ export default function Home() {
   const [sessionData, setSessionData] = useState<SessionResponse | null>(null);
   const [sessionError, setSessionError] = useState('');
 
+  // Dialogue & machine state
+  const [dialogue, setDialogue] = useState<DialogueItem[]>([]);
+  const [phase, setPhase] = useState('ASKING');
+  const [isCompleted, setIsCompleted] = useState(false);
+
   // Answer state
   const [answerContent, setAnswerContent] = useState('');
   const [answerPending, setAnswerPending] = useState(false);
-  const [answerResult, setAnswerResult] = useState<AnswerResponse | null>(null);
   const [answerError, setAnswerError] = useState('');
 
   async function runVerify() {
@@ -65,7 +89,9 @@ export default function Home() {
     setSessionPending(true);
     setSessionError('');
     setSessionData(null);
-    setAnswerResult(null);
+    setDialogue([]);
+    setPhase('ASKING');
+    setIsCompleted(false);
     try {
       const res = await fetch('/api/sessions', {
         method: 'POST',
@@ -77,6 +103,16 @@ export default function Home() {
         throw new Error(data.error || 'Failed to create session');
       }
       setSessionData(data);
+      setDialogue([
+        {
+          id: 'init-msg',
+          role: 'ASSISTANT',
+          content: data.question.content,
+          conceptId: data.question.conceptId,
+        },
+      ]);
+      setPhase('ASKING');
+      setIsCompleted(false);
     } catch (err: unknown) {
       setSessionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -85,7 +121,7 @@ export default function Home() {
   }
 
   async function submitAnswer() {
-    if (!sessionData?.sessionId || !answerContent.trim()) return;
+    if (!sessionData?.sessionId || !answerContent.trim() || isCompleted) return;
     setAnswerPending(true);
     setAnswerError('');
     try {
@@ -97,12 +133,64 @@ export default function Home() {
           body: JSON.stringify({ content: answerContent }),
         },
       );
-      const data = await res.json();
+      const data: AnswerResponse = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit answer');
+        throw new Error(
+          (data as unknown as { error?: string }).error ||
+            'Failed to submit answer',
+        );
       }
-      setAnswerResult(data);
+
+      const updatedDialogue: DialogueItem[] = [
+        ...dialogue,
+        {
+          id: data.messageId,
+          role: 'USER',
+          content: data.content,
+        },
+      ];
+
+      if (data.interviewerMessage) {
+        updatedDialogue.push({
+          id: data.interviewerMessage.id,
+          role: 'ASSISTANT',
+          content: data.interviewerMessage.content,
+          conceptId: data.interviewerMessage.conceptId,
+        });
+      }
+
+      setDialogue(updatedDialogue);
+      setPhase(data.phase);
+      setIsCompleted(data.isCompleted);
       setAnswerContent('');
+
+      if (data.tokensIn !== undefined && data.costUsd !== undefined) {
+        setSessionData((prev) =>
+          prev
+            ? {
+                ...prev,
+                tokensIn: data.tokensIn!,
+                tokensOut: data.tokensOut ?? prev.tokensOut,
+                costUsd: data.costUsd!,
+              }
+            : prev,
+        );
+      } else if (
+        data.interviewerMessage?.tokensIn ||
+        data.interviewerMessage?.tokensOut
+      ) {
+        setSessionData((prev) =>
+          prev
+            ? {
+                ...prev,
+                tokensIn:
+                  prev.tokensIn + (data.interviewerMessage?.tokensIn || 0),
+                tokensOut:
+                  prev.tokensOut + (data.interviewerMessage?.tokensOut || 0),
+              }
+            : prev,
+        );
+      }
     } catch (err: unknown) {
       setAnswerError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -249,59 +337,83 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="bg-background-sunken border border-border-subtle rounded p-4 space-y-2">
+            {/* Dialogue stream */}
+            <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-text-muted font-mono">
-                <span>INTERVIEWER QUESTION</span>
-                <span className="bg-accent/15 text-accent px-2 py-0.5 rounded">
-                  Concept: {sessionData.question.conceptId}
+                <span>DIALOGUE ({dialogue.length} turns)</span>
+                <span className="text-accent font-semibold uppercase">
+                  Phase: {phase}
                 </span>
               </div>
-              <p className="text-text-primary text-base font-medium">
-                {sessionData.question.content}
-              </p>
+
+              <div className="space-y-3">
+                {dialogue.map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className={`rounded p-4 border space-y-1.5 ${
+                      item.role === 'ASSISTANT'
+                        ? 'bg-background-sunken border-border-subtle'
+                        : 'bg-background-base border-border-strong'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs text-text-muted font-mono">
+                      <span>
+                        {item.role === 'ASSISTANT'
+                          ? 'INTERVIEWER'
+                          : 'CANDIDATE'}
+                      </span>
+                      {item.conceptId && (
+                        <span className="bg-accent/15 text-accent px-2 py-0.5 rounded">
+                          Concept: {item.conceptId}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-text-primary text-sm whitespace-pre-wrap">
+                      {item.content}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {/* Candidate Answer input */}
-            <div className="space-y-2">
-              <label className="text-text-secondary block text-xs font-semibold uppercase tracking-wider">
-                Candidate Answer
-              </label>
-              <textarea
-                value={answerContent}
-                onChange={(e) => setAnswerContent(e.target.value)}
-                placeholder="Articulate your answer here, naming tradeoffs and failure modes..."
-                rows={3}
-                className="bg-background-sunken border-border-subtle text-text-primary rounded w-full border p-2 text-sm"
-              />
-              <button
-                type="button"
-                onClick={submitAnswer}
-                disabled={answerPending || !answerContent.trim()}
-                className="bg-accent text-background-sunken rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-60"
-              >
-                {answerPending ? 'Submitting…' : 'Submit answer'}
-              </button>
+            {/* Completion banner or candidate answer input */}
+            {isCompleted ? (
+              <div className="bg-accent/10 border border-accent/30 rounded p-4 text-center space-y-1">
+                <span className="text-accent font-semibold block text-sm">
+                  Interview session concluded
+                </span>
+                <p className="text-text-muted text-xs font-mono">
+                  State: {phase} · Ready for evaluation
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="text-text-secondary block text-xs font-semibold uppercase tracking-wider">
+                  Candidate Answer
+                </label>
+                <textarea
+                  value={answerContent}
+                  onChange={(e) => setAnswerContent(e.target.value)}
+                  placeholder="Articulate your answer here, naming tradeoffs and failure modes..."
+                  rows={3}
+                  className="bg-background-sunken border-border-subtle text-text-primary rounded w-full border p-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={submitAnswer}
+                  disabled={answerPending || !answerContent.trim()}
+                  className="bg-accent text-background-sunken rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-60"
+                >
+                  {answerPending ? 'Submitting…' : 'Submit answer'}
+                </button>
 
-              {answerError && (
-                <div className="text-series-3 text-xs bg-series-3/10 border-series-3/20 rounded border p-2">
-                  {answerError}
-                </div>
-              )}
-
-              {answerResult && (
-                <div className="bg-background-sunken border border-border-subtle rounded p-3 text-xs font-mono space-y-1">
-                  <span className="text-accent font-semibold block">
-                    ✓ Answer persisted successfully
-                  </span>
-                  <span className="text-text-muted block">
-                    Message ID: {answerResult.messageId}
-                  </span>
-                  <p className="text-text-secondary mt-1 italic">
-                    &ldquo;{answerResult.content}&rdquo;
-                  </p>
-                </div>
-              )}
-            </div>
+                {answerError && (
+                  <div className="text-series-3 text-xs bg-series-3/10 border-series-3/20 rounded border p-2">
+                    {answerError}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>
