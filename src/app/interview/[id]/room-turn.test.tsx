@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { TurnFailed } from './live-room';
+import { SessionOver, TurnFailed } from './live-room';
 import { Room } from './room';
 import { toFailure } from './use-room';
 import type { RoomView } from '@/lib/interview/session-view';
@@ -193,6 +193,32 @@ describe('Room — taking a turn', () => {
 
       unmount();
     }
+  });
+
+  it('ends the room when the server says the interview is already over', async () => {
+    // Regression: a 409 was classified as a provider fault, so an interview the
+    // server had already completed — turn cap hit, or ended in another tab —
+    // told the user the interviewer was "temporarily unavailable" and offered a
+    // Retry that could only 409 again.
+    const onSubmit = vi.fn().mockRejectedValue(new SessionOver());
+    render(<Room view={view} onSubmit={onSubmit} />);
+
+    await answer('An answer.');
+
+    await waitFor(() =>
+      expect(
+        screen.getByText('This interview is complete.'),
+      ).toBeInTheDocument(),
+    );
+
+    // Not a failure banner, and nothing left to retry against a closed session.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/temporarily unavailable/i);
+    // The composer is gone: the interview is over, not paused.
+    expect(screen.queryByLabelText('Your answer')).not.toBeInTheDocument();
   });
 
   it('treats an empty response as a failure rather than crashing the room', async () => {

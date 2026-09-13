@@ -1018,3 +1018,89 @@ prettier --check clean
 
 Still no browser verification — §6 remains open, unchanged by these fixes. The
 copy change in particular is the kind that should be read on screen before merge.
+
+---
+
+## Review fixes — third pre-merge code review
+
+Two findings, one root cause: the server speaks 409 on both session routes, and
+the client had no branch for it on either. Both produced a room that stated
+something false and offered a retry that could never succeed.
+
+**1. A 409 on the turn path was disguised as a provider outage.** `toFailure`
+branches only on 503/429/502, so 409 returned `null` and `live-room.tsx` fell
+through to `toFailure(response.status) ?? toFailure(503)!`. That is not a
+hypothetical status: `messages/route.ts` maps `SessionError('NOT_ACTIVE')` to
+409, and `advanceInterviewSession` completes the session on its own when the turn
+cap is reached. A room that missed that completion — a second tab, a reload
+racing the final turn, an end issued elsewhere — told the user "The interviewer is
+temporarily unavailable… Retry now" over an interview that was already over, and
+every retry re-POSTed and 409ed again. The room was asserting a provider fault to
+explain a state change it had simply not observed, the same class of claim the
+"saved" banner copy and the optimistic end dialog were both already fixed for.
+
+**2. The end dialog reported a 409 as "it is still running".** `endSession`
+threw a bare `Error('Failed to end session')`, discarding the status, and
+`room.tsx` funnelled every rejection into `failEnd()` — whose copy reads *"This
+session could not be ended. It is still running — try again, or keep working."*
+A 409 means the opposite. It arrives both from the pre-read `NOT_ACTIVE` check
+and from the lost status-guard race that review #2 on this branch deliberately
+mapped from Prisma `P2025` specifically so it would report 409 rather than 500 —
+and the client then threw that signal away. The dialog stayed open inviting a
+retry against a session the server had already closed.
+
+**The fix.** A `SessionOver` error in `live-room.tsx`, thrown on 409 from both
+fetches and narrowed in `room.tsx` to `room.endSession()`. It is deliberately
+*not* a `RoomFailure`: `toFailure` produces banner content, and 409 is not a
+failure but a state change this tab missed. 403 and 404 are left on the generic
+paths — they mean the room is looking at a session it may not have, which is a
+different problem from one that has ended.
+
+A 409 reuses the ordinary `complete` ending rather than gaining a fourth terminal
+phase. All endings look identical (Pass 2 §7g): a distinct "ended elsewhere"
+screen would be a new way to distinguish one ending from another, and where the
+409 came from cap-completion it would hint at the turn cap.
+
+### Testing evidence
+
+Six tests added. `room.test.tsx` and `room-turn.test.tsx` inject the error
+object, which proves the room's *reaction*; a new `live-room.test.tsx` stubs
+`fetch` and asserts the HTTP status mapping itself, because the injection tests
+would keep passing even if `live-room.tsx` mapped the status wrongly — that seam
+carries the whole fix.
+
+Each fix was reverted and its tests confirmed red:
+
+- revert the `room.tsx` turn-path branch — `ends the room when the server says
+  the interview is already over` fails
+- revert the `room.tsx` end-path branch — `completes when the server says the
+  session was already ended` fails
+- revert both `live-room.tsx` status checks — both `LiveRoom` 409 tests fail
+  while the two control tests (503 still banners, 500 still stays live) stay
+  green, so the tests discriminate rather than failing on any change
+
+The pre-existing `does not go terminal when the session could not be ended`
+passes unmodified: a bare `Error` must still keep the room live, and only 409
+goes terminal.
+
+```
+pnpm test        19 files, 219 passed (was 213)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
+
+Still no browser verification — §6 remains open, unchanged by these fixes.
+
+### Discovered limitations
+
+- A 409 is only observed when the user acts. A session ended in another tab is
+  not noticed until the next submit or end attempt; the room does not poll, and
+  nothing pushes. Acceptable while the room is single-user and single-tab by
+  assumption, but it means "the room reflects the server" holds only at the
+  moment of a request.
+- 403 and 404 on the turn path still render a retryable provider banner via the
+  fallback. Both are un-retryable in truth, but neither is reachable in normal
+  single-user operation — the session id comes from a server-rendered page that
+  already enforced ownership — so they are left rather than given copy that
+  cannot be exercised.

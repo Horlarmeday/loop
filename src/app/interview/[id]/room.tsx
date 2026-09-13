@@ -12,7 +12,7 @@ import {
   TranscriptPanel,
   WaitingIndicator,
 } from './components';
-import { TurnFailed } from './live-room';
+import { SessionOver, TurnFailed } from './live-room';
 import { toFailure, useRoom } from './use-room';
 
 const STYLE_LABELS: Record<string, string> = {
@@ -89,6 +89,14 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
 
         room.completeTurn(turn);
       } catch (error) {
+        // ! An interview the server has already ended is not a failed turn:
+        // ! it goes terminal, reusing the ordinary ending so no 409 is
+        // ! distinguishable from a normal finish (Pass 2 §7g).
+        if (error instanceof SessionOver) {
+          room.endSession();
+          return;
+        }
+
         room.failTurn(
           error instanceof TurnFailed ? error.failure : toFailure(503)!,
         );
@@ -186,7 +194,15 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
           try {
             await onEnd?.();
             room.endSession();
-          } catch {
+          } catch (error) {
+            // ! A 409 is the end succeeding elsewhere, not failing. Reporting
+            // ! it as "could not be ended — it is still running" left the user
+            // ! retrying a session the server had already closed.
+            if (error instanceof SessionOver) {
+              room.endSession();
+              return;
+            }
+
             room.failEnd();
           }
         }}

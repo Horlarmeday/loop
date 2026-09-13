@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FailureBanner } from './components';
+import { SessionOver } from './live-room';
 import { Room } from './room';
 import type { RoomView } from '@/lib/interview/session-view';
 
@@ -277,6 +278,29 @@ describe('Room', () => {
     // fault the system hit.
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/expired|30 minutes|silence/i);
+  });
+
+  it('completes when the server says the session was already ended', async () => {
+    // Regression: every end failure rendered "it is still running — try again",
+    // including a 409, which means the opposite. The server had already closed
+    // the session, so each retry could only 409 again.
+    const onEnd = vi.fn().mockRejectedValue(new SessionOver());
+    render(<Room view={view} onEnd={onEnd} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'End' }));
+    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText('This interview is complete.'),
+      ).toBeInTheDocument(),
+    );
+    // The ending is the ordinary one: a 409 must not be distinguishable from a
+    // normal finish, or it hints at the turn cap (Pass 2 §7g).
+    expect(document.body.textContent).not.toMatch(/still running|try again/i);
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument();
   });
 
   it('does not go terminal when the session could not be ended', async () => {
