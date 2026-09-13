@@ -1438,3 +1438,94 @@ pnpm lint        clean
 - **The ≥3 threshold is still unimplemented.** `answerCount` is recorded and now
   the partial flag is derived correctly, but applying ADR-0010's "at least 3
   substantive answers" remains the Evaluator's job.
+
+---
+
+## Review fixes — sixth pre-merge code review
+
+The second finding from the same review: **ending a session by hand queued no
+report job, and nothing could ever recover it.**
+
+`POST /api/sessions/[id]/messages` enqueues whenever a turn completes the
+interview (`messages/route.ts:57-58`) — the only call site in the tree.
+`POST /api/sessions/[id]/end` did not. Because `sweepReportJobs`
+(`jobs.ts:181-200`) scans `reportJob` rows only, and nothing anywhere scans
+`Session` rows to create missing ones, a manually ended session reached a
+permanent dead end: no row, nothing for the five-minute cron to find, and
+`GET /api/sessions/[id]/report` returning its 404 branch forever — while the room
+rendered "Your report is being prepared" off the route's `isCompleted: true`.
+
+**The fix.** `enqueueReportJob(id, user.id)` after a successful end. Two
+deliberate departures from how the turn route does it:
+
+1. **Enqueue only, no eager `processReportJob`.** The turn route fires one
+   because the user is already waiting on a model call behind `maxDuration = 300`.
+   Ending is a single UPDATE; running an evaluator pass inside it would trade a
+   snappy end for a request that can hang for minutes. The ADR-0008 cron picks up
+   PENDING rows within five minutes, which is what it exists for.
+2. **The enqueue cannot fail the end.** By the time `endInterviewSession` returns,
+   the session is already `COMPLETED`. Letting a queue failure reach the outer
+   catch would answer a *successful* end with a 500 — which the room reads as
+   "could not be ended, it is still running". That is false, and un-retryable: the
+   next attempt 409s on a session that is no longer ACTIVE. So it is caught and
+   logged. A missing row is recoverable; a lie to the user is not.
+
+**Known consequence, accepted.** `getModel('evaluator')` still has no adapter, so
+these rows will be swept, fail, and land `FAILED` after `MAX_JOB_ATTEMPTS`. That
+is worse-looking than silence but strictly better than silence: the sweep only
+retries `attempts < MAX_JOB_ATTEMPTS`, so once the adapter lands these rows need a
+status/attempts reset rather than reconstruction from `Message` rows, which is the
+repair the previous behaviour would have required.
+
+### Testing evidence
+
+Four tests in the end-route block: the job is enqueued with the session and user
+ids; `processReportJob` is *not* called inline; the end still returns 200 when the
+enqueue throws; and nothing is queued when the end itself fails.
+
+Reverted the enqueue and confirmed red — `enqueues the report job for the ended
+session` fails, which is the one that proves this fix. The other three pass without
+the block, which is correct: two pin negatives (no inline processing, nothing
+queued on failure) and the third only asserts the 200 survives a throw that cannot
+happen when nothing is called. They exist to stop a future change from processing
+inline or swallowing the end, not to prove this one.
+
+**The revert also turned a second test red, and the reason is worth recording**
+because it is not a fault in either route. `still reports the end as done when
+queueing fails` arms a one-shot `mockRejectedValueOnce`. With the end route's
+enqueue removed nothing consumed it, so the rejection stayed queued and was
+consumed later by the *messages* route's `enqueueReportJob` — which has no
+try/catch of its own — surfacing as `expected 500 to be 201`. It is an artifact of
+the revert leaving a primed mock unclaimed, visible only when the code under test
+is absent; against the real code all 38 pass.
+
+It does leave a live observation: the turn route's enqueue is **not** wrapped, so a
+queue failure there fails the whole turn with a 500 even though the answer and the
+session update already committed. That is the same defect this fix addresses on the
+end route, on a path where it is arguably worse — the user loses the turn response
+too. Not fixed here: it is the turn route's behaviour, untouched by this issue, and
+worth its own change rather than a drive-by.
+
+The `@/lib/evaluator` mock moved from an inline factory to named consts wired in
+`beforeEach`, so the tests can assert against it. Full suite confirms the hoist
+disturbed nothing.
+
+```
+pnpm test        28 files, 328 passed (was 324)
+npx tsc --noEmit clean
+pnpm lint        clean
+prettier --check clean
+```
+
+### Discovered limitations
+
+- **The report still is not produced.** This queues the evidence; the Evaluator
+  remains out of scope per §9. The room's "being prepared" is now a promise
+  something is positioned to keep, not one that is kept.
+- **Rows ended before this fix have no job.** Same shape as the `answerCount`
+  backfill note above, and same disposition: recorded real interviews sit at n=0,
+  so there is nothing to repair. If that changes, the missing rows are
+  reconstructable by querying `Session` rows with no `ReportJob`.
+- **The end route and the turn route now queue by different means** — one eager,
+  one sweep-only. Justified above, but it is a second shape to keep in mind when
+  the Evaluator lands.

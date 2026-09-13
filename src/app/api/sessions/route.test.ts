@@ -45,9 +45,14 @@ vi.mock('@/lib/interview', () => ({
   StateMachineError,
 }));
 
+// ! Named rather than inline so the tests can assert on them: both endings must
+// ! queue the evidence, and the end route must not be able to drop it silently.
+const enqueueReportJobMock = vi.fn();
+const processReportJobMock = vi.fn();
+
 vi.mock('@/lib/evaluator', () => ({
-  enqueueReportJob: vi.fn().mockResolvedValue({ id: 'job-1', status: 'PENDING' }),
-  processReportJob: vi.fn().mockResolvedValue({ id: 'job-1', status: 'COMPLETED' }),
+  enqueueReportJob: enqueueReportJobMock,
+  processReportJob: processReportJobMock,
 }));
 
 const { POST: createSessionPost } = await import('./route');
@@ -61,6 +66,8 @@ const { SessionError } = await import('@/lib/session/errors');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  enqueueReportJobMock.mockResolvedValue({ id: 'job-1', status: 'PENDING' });
+  processReportJobMock.mockResolvedValue({ id: 'job-1', status: 'COMPLETED' });
 });
 
 describe('POST /api/sessions/[id]/end', () => {
@@ -181,6 +188,68 @@ describe('POST /api/sessions/[id]/end', () => {
     const body = await res.json();
     expect(body.error).toBe('Failed to end session');
     expect(JSON.stringify(body)).not.toContain('secret_db_pw');
+  });
+
+  // The room promises "your report is being prepared" on every ending. Without a
+  // job row nothing can ever keep that promise: the sweep scans ReportJob rows
+  // only, so no later pass reconstructs one from the Session.
+  describe('queueing the report', () => {
+    it('enqueues the report job for the ended session', async () => {
+      endInterviewSessionMock.mockResolvedValueOnce({
+        session: { id: 'session-1', status: 'COMPLETED', endedAt: new Date() },
+        state: { phase: 'SCORING', completionReason: 'MANUAL_END' },
+        answerCount: 4,
+      });
+
+      const [req, ctx] = endRequest();
+      expect((await endSession(req, ctx)).status).toBe(200);
+
+      expect(enqueueReportJobMock).toHaveBeenCalledWith('session-1', 'user-1');
+    });
+
+    it('does not process the job inline, leaving it to the sweep', async () => {
+      // Ending is a single UPDATE. Running an evaluator pass here would trade a
+      // fast end for a request that can hang for minutes.
+      endInterviewSessionMock.mockResolvedValueOnce({
+        session: { id: 'session-1', status: 'COMPLETED', endedAt: new Date() },
+        state: { phase: 'SCORING', completionReason: 'MANUAL_END' },
+        answerCount: 4,
+      });
+
+      const [req, ctx] = endRequest();
+      await endSession(req, ctx);
+
+      expect(processReportJobMock).not.toHaveBeenCalled();
+    });
+
+    it('still reports the end as done when queueing fails', async () => {
+      // The session is already COMPLETED. A 500 here would tell the room the
+      // interview "is still running" — false, and un-retryable, since the next
+      // attempt 409s. A missing row the sweep can never find is the lesser harm.
+      endInterviewSessionMock.mockResolvedValueOnce({
+        session: { id: 'session-1', status: 'COMPLETED', endedAt: new Date() },
+        state: { phase: 'SCORING', completionReason: 'MANUAL_END' },
+        answerCount: 4,
+      });
+      enqueueReportJobMock.mockRejectedValueOnce(new Error('unique violation'));
+
+      const [req, ctx] = endRequest();
+      const res = await endSession(req, ctx);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).isCompleted).toBe(true);
+    });
+
+    it('queues nothing when the session could not be ended', async () => {
+      endInterviewSessionMock.mockRejectedValueOnce(
+        new SessionError('NOT_ACTIVE', 'Cannot end a COMPLETED session'),
+      );
+
+      const [req, ctx] = endRequest();
+      expect((await endSession(req, ctx)).status).toBe(409);
+
+      expect(enqueueReportJobMock).not.toHaveBeenCalled();
+    });
   });
 });
 
