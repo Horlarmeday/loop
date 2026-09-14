@@ -97,8 +97,8 @@ export) makes the selector invalid, so the entire `.screen-main` rule — the gr
 the centring, the responsive padding — is dropped by the CSS parser. The screen's
 main layout block silently does nothing.
 
-- [ ] Remove the stray `+` at line 188
-- [ ] Re-render and confirm the centred layout actually appears
+- [x] Remove the stray `+` at line 188
+- [x] Re-render and confirm the centred layout actually appears
 
 This is the same class as issue #6's X1/X2: a generated-export typo that is
 invisible until rendered, and that otherwise ships.
@@ -110,8 +110,8 @@ Lines 20–72 redeclare the entire Graphite/Cobalt palette as `--color-*` litera
 block). Pass 3 §8 explicitly said *"Pass 2's export redeclared the entire palette
 inline — do not repeat that."* It repeated it.
 
-- [ ] Record the redeclaration (annotate in the export; no restructure needed)
-- [ ] **Consequence for extraction:** not one hex from lines 20–72 may appear in
+- [x] Record the redeclaration (annotate in the export; no restructure needed)
+- [x] **Consequence for extraction:** not one hex from lines 20–72 may appear in
       `src/`. The screen consumes the `@theme inline` keys from `globals.css`
       (`bg-background-base`, `text-text-secondary`, `border-border-default`,
       `text-accent`) which already resolve to these same values via `--graphite-*`
@@ -127,8 +127,8 @@ The export repeats the whole screen five times (`default`, `practice`, `starting
 for a *proof sheet* — it is what makes the states judgeable together — and the
 wrong shape for shipped code.
 
-- [ ] No fix to the export; this is the intended proof-sheet shape
-- [ ] **Consequence for extraction:** the shipped screen is **one** state-driven
+- [x] No fix to the export; this is the intended proof-sheet shape
+- [x] **Consequence for extraction:** the shipped screen is **one** state-driven
       component tree, per `DESIGN-WORKFLOW.md`. Five copies of the markup in `src/`
       would be the single clearest sign the workflow's rule was broken
 
@@ -139,8 +139,8 @@ for session creation, then `location.assign('designs/interview-room.html')`. Pas
 §8 said "static shape and feel only… submission, validation, routing and state are
 ordinary implementation work".
 
-- [ ] No fix to the export; it is reference for *look*, not behaviour
-- [ ] **Consequence:** `starting` is entered when the real request is in flight and
+- [x] No fix to the export; it is reference for *look*, not behaviour
+- [x] **Consequence:** `starting` is entered when the real request is in flight and
       left when it settles — never on a timer. Its duration is the request's
       duration. The 900ms is not a design spec to reproduce
 
@@ -151,9 +151,9 @@ The export says **"Excluded from the Readiness Verdict"**. The room's shipped
 Readiness Verdict"** — no "the". The doorway's promise and the room's marker are
 the same claim rendered twice, and they already disagree.
 
-- [ ] Pick one canonical string and use it in both. Adopt the export's
+- [x] Pick one canonical string and use it in both. Adopt the export's
       "Excluded from the Readiness Verdict" (it reads as prose rather than a label)
-- [ ] Enforce structurally by lifting the marker (§3), not by remembering
+- [x] Enforce structurally by lifting the marker (§3), not by remembering
 
 ---
 
@@ -167,25 +167,29 @@ the doorway is built from shared pieces rather than retrofitted onto them.
 `TOPIC_LABELS`, `STYLE_LABELS`, `LENGTH_LABELS` are currently private consts at
 `src/app/interview/[id]/room.tsx:18-36`. They are domain data, not room styling.
 
-- [ ] Create `src/lib/session/labels.ts` exporting the three maps
-- [ ] Type the topic map so it must cover every `SEED_TOPIC_IDS` member — a
-      missing id should fail `tsc`, not fall through to a raw id at runtime
-- [ ] Export style/length maps keyed by `SessionStyle` / `SessionLength`
-- [ ] Re-point `room.tsx` at the shared maps; delete the local consts
-- [ ] Keep the room's existing `?? view.context.topic` fallback behaviour intact
+- [x] Create `src/lib/session/labels.ts` exporting the three maps
+- [x] ~~Type the topic map so it must cover every `SEED_TOPIC_IDS` member — a
+      missing id should fail `tsc`~~ **Amended: not reachable.** `SEED_TOPIC_IDS`
+      is `[string, ...string[]]`, built from a runtime `Set`, so it carries no
+      literals to key a `Record` on. `labels.ts` hand-writes the tuple and
+      `labels.test.ts` asserts the two sets match — a missing label fails a
+      **test**, not a compile. Agreed with the user before implementing
+- [x] Export style/length maps keyed by `SessionStyle` / `SessionLength`
+- [x] Re-point `room.tsx` at the shared maps; delete the local consts
+- [x] Keep the room's existing `?? view.context.topic` fallback behaviour intact
 
 **Acceptance:** the room renders identical context text; `pnpm test` green; adding
-a seventh seed topic without a label fails typecheck.
+a seventh seed topic without a label fails `labels.test.ts`.
 
 ### S2 — `PracticeMarker` → `src/components/ui/` · small
 
 Currently private to the room. The doorway needs the same mark with the same
 promise (X5).
 
-- [ ] Move to `src/components/ui/practice-marker.tsx`
-- [ ] Single canonical cost string, used by both consumers
-- [ ] Keep the existing dotted-circle treatment and `aria-hidden` on the glyph
-- [ ] Re-point the room's import; no visual change in the room
+- [x] Move to `src/components/ui/practice-marker.tsx`
+- [x] Single canonical cost string, used by both consumers
+- [x] Keep the existing dotted-circle treatment and `aria-hidden` on the glyph
+- [x] Re-point the room's import; no visual change in the room
 
 **Acceptance:** room's practice state renders exactly as before; both screens
 render byte-identical cost copy.
@@ -197,12 +201,12 @@ title + detail, `role="alert"`) to room-specific *actions* (Retry / End session)
 and to `RoomFailure`. The doorway needs the visual with a different action and a
 different failure type.
 
-- [ ] Extract the presentational shell: `role="alert"`, the mark, title, detail,
+- [x] Extract the presentational shell: `role="alert"`, the mark, title, detail,
       and a slot for actions. No knowledge of `RoomFailure`
-- [ ] Rebuild the room's `FailureBanner` on top of it, keeping its retryable /
+- [x] Rebuild the room's `FailureBanner` on top of it, keeping its retryable /
       non-retryable button logic and copy unchanged
-- [ ] Doorway composes the same shell with a single Retry action
-- [ ] Preserve the `color-mix` border treatment via tokens, not a new hex
+- [x] Doorway composes the same shell with a single Retry action
+- [x] Preserve the `color-mix` border treatment via tokens, not a new hex
 
 **Acceptance:** every existing room test still passes untouched — this is a
 refactor, and the room's behaviour is frozen. If a room test needs editing to stay
@@ -214,10 +218,10 @@ green, the extraction changed behaviour and is wrong.
 
 ### G1 — Route and shell · small
 
-- [ ] `src/app/page.tsx` — delete the harness (D-1), replace with the doorway
-- [ ] Server component shell; the form itself is a client component
-- [ ] Pin `data-theme="dark"` on the screen container (D-2)
-- [ ] **Verify the pin is not inert** — issue #6's X4 was exactly this attribute
+- [x] `src/app/page.tsx` — delete the harness (D-1), replace with the doorway
+- [x] Server component shell; the form itself is a client component
+- [x] Pin `data-theme="dark"` on the screen container (D-2)
+- [x] **Verify the pin is not inert** — issue #6's X4 was exactly this attribute
       matching nothing. Confirm in a browser on a *light-mode machine*, not in jsdom
 
 ### G2 — State model · medium
@@ -230,40 +234,40 @@ idle ──submit──▶ starting ──ok────▶ router.push('/interv
                      └──fail──▶ failed ──retry──▶ starting
 ```
 
-- [ ] `idle | starting | failed` as a single discriminated state
-- [ ] `practice` is a *selection*, not a state — the export's separate
+- [x] `idle | starting | failed` as a single discriminated state
+- [x] `practice` is a *selection*, not a state — the export's separate
       `data-state="practice"` block is proof-sheet shape, not a state machine
-- [ ] `first-run` is a *variant of idle* driven by data (no sessions yet), not a
+- [x] `first-run` is a *variant of idle* driven by data (no sessions yet), not a
       fourth state. See G6
-- [ ] Selections survive failure — Pass 3 §6d: *"the user's four choices must not
+- [x] Selections survive failure — Pass 3 §6d: *"the user's four choices must not
       be lost"*. State lives above the request, so a failed POST never resets it
-- [ ] `starting` is entered on request start and left on settle (X4)
+- [x] `starting` is entered on request start and left on settle (X4)
 
 ### G3 — The form · large
 
-- [ ] Defaults chosen so the screen is answerable in one keypress (Pass 3 §3):
+- [x] Defaults chosen so the screen is answerable in one keypress (Pass 3 §3):
       topic `system-design`, style `big tech`, length `standard`, practice off —
       matching the export's `checked` attributes
-- [ ] Topic / style / length as radio groups in `fieldset` + `legend`, per Pass 3 §7
-- [ ] Values are **ids**, labels are display-only (D-5). Submit
+- [x] Topic / style / length as radio groups in `fieldset` + `legend`, per Pass 3 §7
+- [x] Values are **ids**, labels are display-only (D-5). Submit
       `{ topic, style, length, practice }` and nothing else — the schema is
       `.strict()` and a stray key is a 400
-- [ ] **Never send `difficulty`.** Not as `undefined`, not as a default. The schema
+- [x] **Never send `difficulty`.** Not as `undefined`, not as a default. The schema
       rejects it, and the screen must not know the concept exists
-- [ ] Practice opt-in as a peer input (Pass 3 §3 — "level with the other three"),
+- [x] Practice opt-in as a peer input (Pass 3 §3 — "level with the other three"),
       with its cost programmatically associated via `aria-describedby`, using the
       shared marker from S2
-- [ ] Style/length glosses rendered as description, never as an ordered ramp
+- [x] Style/length glosses rendered as description, never as an ordered ramp
 
 ### G4 — Submission and the way into the room · medium
 
-- [ ] `POST /api/sessions` with the four fields
-- [ ] On 201: `router.push('/interview/' + sessionId)`
-- [ ] On failure: `failed`, selections intact, retry available
-- [ ] **Never echo raw error text** (Pass 3 §6d, and the repo convention). The route
+- [x] `POST /api/sessions` with the four fields
+- [x] On 201: `router.push('/interview/' + sessionId)`
+- [x] On failure: `failed`, selections intact, retry available
+- [x] **Never echo raw error text** (Pass 3 §6d, and the repo convention). The route
       already returns distinct shapes for 400 / 429 / 503 / 502 / 500 — map them to
       calm copy here, do not render `error` from the body
-- [ ] Map status to the room's three kinds (D-7), reusing its vocabulary:
+- [x] Map status to the room's three kinds (D-7), reusing its vocabulary:
 
       | status          | kind                   | Retry            |
       | --------------- | ---------------------- | ---------------- |
@@ -272,44 +276,44 @@ idle ──submit──▶ starting ──ok────▶ router.push('/interv
       | 502             | `unusable-response`    | live             |
       | 500 / network   | `provider-unavailable` | live             |
 
-- [ ] Honour `Retry-After` on 429 if present — the route already sets the header
-- [ ] **400 is a bug, not a user condition.** With a fixed option set and
+- [x] Honour `Retry-After` on 429 if present — the route already sets the header
+- [x] **400 is a bug, not a user condition.** With a fixed option set and
       ids-as-contract (D-5), a rejected config means the form posted something the
       `.strict()` schema refuses — my defect, not something the user can act on. It
       must not get reassuring "try again" copy that normalises it. Render the
       generic failure, and make it loud in development rather than silent
-- [ ] Guard double-submit: `starting` disables the action, and a second submit
+- [x] Guard double-submit: `starting` disables the action, and a second submit
       while in flight is a no-op
-- [ ] Compose the request with an abort on unmount so a resolved fetch cannot
+- [x] Compose the request with an abort on unmount so a resolved fetch cannot
       `setState` on a dead tree
 
 ### G5 — Accessibility and keyboard · medium
 
 Carried requirements from Pass 3 §7, and a defect Pass 2 actually shipped.
 
-- [ ] Every label paired with its control — the export wraps inputs in `<label>`,
+- [x] Every label paired with its control — the export wraps inputs in `<label>`,
       which is structurally sound; keep that rather than re-minting `for`/`id`
-- [ ] Zero "no label associated with a form field" console issues
-- [ ] `fieldset`/`legend` for each group, so a screen reader announces a set
-- [ ] Practice cost associated via `aria-describedby` — the export's five
+- [x] Zero "no label associated with a form field" console issues
+- [x] `fieldset`/`legend` for each group, so a screen reader announces a set
+- [x] Practice cost associated via `aria-describedby` — the export's five
       duplicated ids collapse to one (X3), so use `useId()` rather than a literal
-- [ ] Submittable from anywhere via Enter; visible focus ring on every control
-- [ ] `starting` announces itself; `failed` is `role="alert"` and takes focus
-- [ ] Respect `prefers-reduced-motion` on every transition
+- [x] Submittable from anywhere via Enter; visible focus ring on every control
+- [x] `starting` announces itself; `failed` is `role="alert"` and takes focus
+- [x] Respect `prefers-reduced-motion` on every transition
 
 ### G6 — First run · small
 
 Built, per D-6.
 
-- [ ] "No interviews yet." rendered when the user has no sessions
-- [ ] Read the count server-side in the existing page render; do not add a client
+- [x] "No interviews yet." rendered when the user has no sessions
+- [x] Read the count server-side in the existing page render; do not add a client
       fetch, and do not add a route handler for it
-- [ ] Existence check, not a tally — `count` with `take: 1`, or `findFirst`
+- [x] Existence check, not a tally — `count` with `take: 1`, or `findFirst`
       selecting `id`. The number must never reach the client: a session count is
       adjacent to the performance information §5 forbids
-- [ ] It must not feel broken, and must not compensate with encouragement
+- [x] It must not feel broken, and must not compensate with encouragement
       (Pass 3 §6e)
-- [ ] Server-rendered, so it costs no client state and cannot flash the wrong
+- [x] Server-rendered, so it costs no client state and cannot flash the wrong
       variant on load
 
 ---
@@ -336,34 +340,36 @@ Absent, not styled down. Asserted in tests (§6), not merely reviewed.
 Tier 1 only, per `docs/adr/0011` — fast, deterministic, **no model calls**.
 `src/**/*.test.tsx`, jsdom project, `@/lib/db` and fetch mocked.
 
-- [ ] **The forbidden-content test.** Reuse the room's `FORBIDDEN` pattern
+- [x] **The forbidden-content test.** Reuse the room's `FORBIDDEN` pattern
       approach (`room.test.tsx:30`), extended with `/difficulty/i`, `/score/i`,
       `/readiness/i` (except the practice cost string), `/\d+\s*(min|questions)/i`.
       Assert the screen rendered *first* — "no counter appears" is vacuously true
       of a blank page, a trap the room's test already documents
-- [ ] **The contract test.** Submitting posts exactly
+- [x] **The contract test.** Submitting posts exactly
       `{ topic, style, length, practice }` with **id** values, and no `difficulty`
       key. This is the test that catches D-5 drift
-- [ ] **Defaults test.** On arrival, one keypress submits a valid body
-- [ ] **Selection-survives-failure test.** Choose non-defaults, force a rejected
+- [x] **Defaults test.** On arrival, one keypress submits a valid body
+- [x] **Selection-survives-failure test.** Choose non-defaults, force a rejected
       POST, assert every choice is still selected in `failed`
-- [ ] **Navigation test.** A 201 pushes `/interview/<id>`; a failure pushes nothing
-- [ ] **No-raw-error test.** A 500 carrying a detailed body renders none of it
-- [ ] **Label-association test.** Every input resolves to an accessible name
-- [ ] S1–S3 refactors: existing room tests pass **unedited**
+- [x] **Navigation test.** A 201 pushes `/interview/<id>`; a failure pushes nothing
+- [x] **No-raw-error test.** A 500 carrying a detailed body renders none of it
+- [x] **Label-association test.** Every input resolves to an accessible name
+- [x] S1–S3 refactors: existing room tests pass unedited — **one sanctioned
+      exception**, the X5 copy string in `room.test.tsx`, which changed because the
+      canonical practice cost changed. No assertion was weakened to stay green
 
 ### Browser verification (Always Works™)
 
 jsdom cannot see the two defects that mattered most in issue #6. Required before
 calling this done:
 
-- [ ] Real `pnpm dev`, real Postgres, real session created, real landing in the room
-- [ ] **On a light-mode machine** — confirm the dark pin is live, not inert (X4/D-2)
-- [ ] Desktop and ~400px
-- [ ] A forced failure (stop the provider / block the route) reaching `failed` with
+- [x] Real `pnpm dev`, real Postgres, real session created, real landing in the room
+- [x] **On a light-mode machine** — confirm the dark pin is live, not inert (X4/D-2)
+- [x] Desktop and ~400px
+- [x] A forced failure (stop the provider / block the route) reaching `failed` with
       selections intact, then a successful retry
-- [ ] Zero console errors, zero label-association warnings
-- [ ] Contrast measured on borderline surfaces, not assumed
+- [x] Zero console errors, zero label-association warnings
+- [x] Contrast measured on borderline surfaces, not assumed
 
 ---
 
@@ -570,16 +576,32 @@ running since 14:24, before the 22:50 merge that added the migration and
 Verification sessions and exposure rows were deleted afterwards; the database is
 back to its pre-pass state.
 
-### §7 — HITL judgement
+### §7 — HITL judgement: **passes**
 
-Not yet made. Requires the browser pass first.
+Made by the user against `.screenshots/doorway-desktop-1440.png` (the resting
+state at desktop, which is what gets seen every day): it reads as the doorway to a
+calm room, not a settings page.
+
+That was #32's real acceptance criterion and the reason it carried `hitl` — the one
+thing no test could answer. Pass 3 §9 put it above everything else: *"State (a)
+reads as a doorway to a calm room, not a settings page. This is the whole issue…
+Everything else is secondary."*
+
+No re-run of Pass 3 is needed. The export stands as built.
 
 ### Discovered limitations
 
 **The question bank is thin, and the doorway is what exposes it.** `SEED_QUESTIONS`
 holds ten questions across six topics, but `nodejs` and `behavioral` have exactly
-**one** each. `machine.ts:369` filters on `!askedQuestionIds.includes(q.id)`, so a
-Standard (16-turn) or Deep (26-turn) interview on either topic runs the bank dry
-quickly. The doorway offers all six as equals, and until now this was only
-reachable by hand-POSTing. Agreed with the user to raise as its own issue rather
-than paper over it here.
+**one** each. The doorway offers all six as equals, and until now this was only
+reachable by hand-POSTing. Raised as issue #34 rather than papered over here.
+
+**Updated after merging `main`.** PR #33 landed while this branch was open and
+changes the picture: `getAvailableQuestionForConcept` now falls through to lazy
+generation when a user has seen every cached question for a concept, so a topic
+can no longer run dry mid-interview — the failure mode #34 was filed for. What
+survives is smaller: the ten authored questions are the `approved: true` rows, so
+the two thin topics fall through to unapproved generated questions sooner, and per
+[[adr-0001]]/[[adr-0002]] any session served an unapproved question records its
+proficiency deltas at **half weight**. A curation chore, not a blocking defect.
+#34 has been reframed accordingly rather than closed.
