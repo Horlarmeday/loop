@@ -539,6 +539,37 @@ sent by the form.
 **Console: zero errors** on load, at 400px, and on the success path. The only entry
 across the whole pass was the expected 503 resource error during the failure.
 
+### §6 — Re-verified after merging `main` (PR #33)
+
+The first browser pass predates PR #33, which replaced the seed lookup in
+`createInterviewSession` with `getAvailableQuestionForTopic` — a database path
+through the new `Question` / `UserQuestionExposure` tables. Evidence gathered
+against the old path does not carry, so the success path was re-proven.
+
+**A 500 appeared first, and it was the environment, not this branch.** Every
+`POST /api/sessions` returned 500, including `system-design`, which has two
+approved authored questions — so not the thin-bank theory. Out-of-band on Node
+22, `getAvailableQuestionForTopic('system-design', …)` returned
+`seed-sys-scaling-reads`, the generated client knew `question` and
+`userQuestionExposure`, and `question.count` returned 10. The dev server had been
+running since 14:24, before the 22:50 merge that added the migration and
+`src/lib/questions/*`. Restarting it on the pinned Node 22.22.2, after
+`prisma generate`, fixed it. No code change was needed or made.
+
+**Re-proven on the fresh server**, real Postgres and real Gemini:
+
+- Dark pin still live under emulated light: `rgb(12,13,15)` on `rgb(241,243,245)`
+- `POST /api/sessions 201 in 3.8s` → `GET /interview/… 200` in the server log
+- The room rendered with its composer, header reading
+  "System design · Big tech · Standard" through the lifted label maps
+- A matching `ACTIVE` row with the submitted config, difficulty system-owned at 3
+- Zero console messages on load and on the success path
+- `UserQuestionExposure` rows written on the doorway's own path, confirming #33's
+  exposure tracking fires through this screen
+
+Verification sessions and exposure rows were deleted afterwards; the database is
+back to its pre-pass state.
+
 ### §7 — HITL judgement
 
 Not yet made. Requires the browser pass first.
