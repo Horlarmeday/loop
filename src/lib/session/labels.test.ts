@@ -19,7 +19,9 @@ describe('session labels', () => {
   });
 
   it('labels every style and length the config schema accepts', () => {
-    expect(Object.keys(STYLE_LABELS).sort()).toEqual([...SESSION_STYLES].sort());
+    expect(Object.keys(STYLE_LABELS).sort()).toEqual(
+      [...SESSION_STYLES].sort(),
+    );
     expect(Object.keys(LENGTH_LABELS).sort()).toEqual(
       [...SESSION_LENGTHS].sort(),
     );

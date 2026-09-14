@@ -43,12 +43,32 @@ describe('assembleInterviewerPrompt', () => {
     // Question context & concept binding
     expect(system).toContain('Target Concept: cache-invalidation');
     expect(system).toContain(sampleQuestion.prompt);
-    expect(system).toContain('Focal Points to Evaluate:');
+    expect(system).toContain('Model Answer & Key Technical Criteria:');
+    expect(system).toContain(sampleQuestion.modelAnswer!);
 
     // Volatile content starts with opening trigger
     expect(messages).toEqual([
       { role: 'user', content: 'Begin the interview.' },
     ]);
+  });
+
+  it('falls back to focal points when modelAnswer is absent', () => {
+    const questionWithoutModelAnswer = {
+      id: 'q-focal',
+      conceptId: 'cache-invalidation',
+      prompt: 'How would you architect cache invalidation?',
+      focalPoints: ['Point A', 'Point B'],
+    };
+
+    const { system } = assembleInterviewerPrompt({
+      config: sampleConfig,
+      question: questionWithoutModelAnswer,
+    });
+
+    expect(system).toContain('Focal Points to Evaluate:');
+    expect(system).toContain('Point A');
+    expect(system).toContain('Point B');
+    expect(system).not.toContain('Model Answer & Key Technical Criteria:');
   });
 
   it('maintains a bit-for-bit invariant system instruction across turns for prompt caching (ADR-0007)', () => {

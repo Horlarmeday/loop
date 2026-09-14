@@ -88,7 +88,9 @@ describe('StartInterview', () => {
     fetchMock.mockResolvedValue(created());
     render(<StartInterview hasSessions />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({
@@ -105,7 +107,9 @@ describe('StartInterview', () => {
     fetchMock.mockResolvedValue(created());
     render(<StartInterview hasSessions />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(Object.keys(body()).sort()).toEqual([
@@ -124,7 +128,9 @@ describe('StartInterview', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Tough/ }));
     await userEvent.click(screen.getByRole('radio', { name: /Deep/ }));
     await userEvent.click(screen.getByRole('checkbox'));
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(body()).toEqual({
@@ -139,7 +145,9 @@ describe('StartInterview', () => {
     fetchMock.mockResolvedValue(created('abc123'));
     render(<StartInterview hasSessions />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/interview/abc123'));
   });
@@ -152,7 +160,9 @@ describe('StartInterview', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Startup/ }));
     await userEvent.click(screen.getByRole('radio', { name: /Quick/ }));
     await userEvent.click(screen.getByRole('checkbox'));
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /could not be created/i,
@@ -184,7 +194,9 @@ describe('StartInterview', () => {
     );
     render(<StartInterview hasSessions />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/cannot start yet/i);
@@ -199,7 +211,9 @@ describe('StartInterview', () => {
     );
     render(<StartInterview hasSessions />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start interview' }),
+    );
 
     await screen.findByRole('alert');
     const text = document.body.textContent ?? '';
