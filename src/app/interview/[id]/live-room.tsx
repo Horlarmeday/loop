@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
 import { Room } from './room';
 import { toFailure, type RoomFailure } from './use-room';
@@ -41,6 +42,14 @@ const SESSION_OVER_STATUS = 409;
  * above it stays a server component.
  */
 export function LiveRoom({ view }: { view: RoomView }) {
+  const router = useRouter();
+
+  // ! The router lives here rather than in Room, which stays a pure function of
+  // ! state. TerminalState has always rendered "Return to Loop" behind an
+  // ! optional onLeave that nothing passed, so every ending was a dead end
+  // ! until the doorway at / existed to return to (#32).
+  const leave = useCallback(() => router.push('/'), [router]);
+
   const submitAnswer = useCallback(
     async (answer: string): Promise<TurnView> => {
       try {
@@ -96,5 +105,12 @@ export function LiveRoom({ view }: { view: RoomView }) {
     if (!response.ok) throw new Error('Failed to end session');
   }, [view.sessionId]);
 
-  return <Room view={view} onSubmit={submitAnswer} onEnd={endSession} />;
+  return (
+    <Room
+      view={view}
+      onSubmit={submitAnswer}
+      onEnd={endSession}
+      onLeave={leave}
+    />
+  );
 }

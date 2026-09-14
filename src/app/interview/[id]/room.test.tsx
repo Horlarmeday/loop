@@ -231,7 +231,7 @@ describe('Room', () => {
 
     expect(screen.getByText('Practice')).toBeInTheDocument();
     expect(
-      screen.getByText('Excluded from Readiness Verdict'),
+      screen.getByText('Excluded from the Readiness Verdict'),
     ).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.');

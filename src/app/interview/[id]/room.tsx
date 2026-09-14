@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect } from 'react';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
+import { lengthLabel, styleLabel, topicLabel } from '@/lib/session/labels';
 import {
   Composer,
   EndSessionDialog,
@@ -15,33 +16,14 @@ import {
 import { SessionOver, TurnFailed } from './live-room';
 import { toFailure, useRoom } from './use-room';
 
-const STYLE_LABELS: Record<string, string> = {
-  startup: 'Startup',
-  'big tech': 'Big tech',
-  tough: 'Tough',
-};
-
-const LENGTH_LABELS: Record<string, string> = {
-  quick: 'Quick',
-  standard: 'Standard',
-  deep: 'Deep',
-};
-
-const TOPIC_LABELS: Record<string, string> = {
-  'system-design': 'System design',
-  'frontend-internals': 'Frontend internals',
-  'backend-rest-apis': 'Backend & REST APIs',
-  nodejs: 'Node.js',
-  postgres: 'Postgres',
-  behavioral: 'Behavioural',
-};
-
 export interface RoomProps {
   view: RoomView;
   /** Resolves with the next turn, or rejects carrying a RoomFailure. */
   onSubmit?: (answer: string) => TurnView | Promise<TurnView>;
   /** Rejects if the session could not be ended; the room stays live. */
   onEnd?: () => void | Promise<void>;
+  /** The way out of a finished interview. Absent leaves the ending a dead end. */
+  onLeave?: () => void;
 }
 
 /**
@@ -54,7 +36,7 @@ export interface RoomProps {
  * ! the attribute matched nothing and the room rendered light on a light-mode
  * ! machine, which no jsdom test could see.
  */
-export function Room({ view, onSubmit, onEnd }: RoomProps) {
+export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
   const room = useRoom(view);
   const { state, toggleTranscript, setEndDialogOpen } = room;
 
@@ -169,7 +151,11 @@ export function Room({ view, onSubmit, onEnd }: RoomProps) {
             : 'items-start'
         }`}
       >
-        <Stage room={room} onRetry={() => submitTurn(state.draft)} />
+        <Stage
+          room={room}
+          onRetry={() => submitTurn(state.draft)}
+          onLeave={onLeave}
+        />
       </main>
 
       {/* ! The composer survives a failure. Unmounting it froze the answer the
@@ -234,9 +220,11 @@ function announcement(state: ReturnType<typeof useRoom>['state']): string {
 function Stage({
   room,
   onRetry,
+  onLeave,
 }: {
   room: ReturnType<typeof useRoom>;
   onRetry: () => void;
+  onLeave?: () => void;
 }) {
   const { state } = room;
 
@@ -245,7 +233,7 @@ function Stage({
     state.phase === 'failed' ||
     state.phase === 'expired'
   ) {
-    return <TerminalState phase={state.phase} />;
+    return <TerminalState phase={state.phase} onLeave={onLeave} />;
   }
 
   if (state.phase === 'waiting') {
@@ -299,9 +287,9 @@ function Stage({
  */
 export function SessionContext({ view }: { view: RoomView }) {
   const parts = [
-    TOPIC_LABELS[view.context.topic] ?? view.context.topic,
-    STYLE_LABELS[view.context.style] ?? view.context.style,
-    LENGTH_LABELS[view.context.length] ?? view.context.length,
+    topicLabel(view.context.topic),
+    styleLabel(view.context.style),
+    lengthLabel(view.context.length),
   ];
 
   return (

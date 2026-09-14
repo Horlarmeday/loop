@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveRoom } from './live-room';
 import type { RoomView } from '@/lib/interview/session-view';
 
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+
 const view: RoomView = {
   sessionId: 'session-1',
   status: 'ACTIVE',
@@ -116,5 +119,27 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
     expect(
       screen.queryByText('This interview is complete.'),
     ).not.toBeInTheDocument();
+  });
+
+  // TerminalState has always rendered this button behind an optional onLeave
+  // that nothing passed, so every ending was a dead end.
+  it('offers a way out of a finished interview', async () => {
+    render(<LiveRoom view={{ ...view, status: 'COMPLETED' }} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Return to Loop' }),
+    );
+
+    expect(push).toHaveBeenCalledWith('/');
+  });
+
+  it('offers the same way out of a session that ended unexpectedly', async () => {
+    render(<LiveRoom view={{ ...view, status: 'FAILED' }} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Return to Loop' }),
+    );
+
+    expect(push).toHaveBeenCalledWith('/');
   });
 });
