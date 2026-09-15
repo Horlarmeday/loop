@@ -77,6 +77,7 @@ export interface AdvanceInterviewSessionResult {
     id: string;
     role: string;
     content: string;
+    conceptId?: string | null;
     createdAt: Date;
   };
   interviewerMessage: {

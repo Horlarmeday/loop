@@ -33,9 +33,7 @@ const STYLES = Object.keys(STYLE_LABELS) as SessionStyle[];
 const LENGTHS = Object.keys(LENGTH_LABELS) as SessionLength[];
 
 type FailureKind =
-  | 'provider-unavailable'
-  | 'quota-exhausted'
-  | 'unusable-response';
+  'provider-unavailable' | 'quota-exhausted' | 'unusable-response';
 
 // ! The room's vocabulary, deliberately: the doorway and the room fail against
 // ! the same provider and must not read as two different products doing it.
@@ -115,9 +113,7 @@ function Choices<T extends string>({
               className={[
                 'border-border-subtle relative grid min-h-[52px] grid-cols-[auto_minmax(0,1fr)] items-start gap-3 p-3',
                 index > 0 ? 'border-t min-[620px]:border-t-0' : '',
-                columns === 2 && index % 2 === 0
-                  ? 'min-[620px]:border-r'
-                  : '',
+                columns === 2 && index % 2 === 0 ? 'min-[620px]:border-r' : '',
                 columns === 2 && index >= 2 ? 'min-[620px]:border-t' : '',
                 columns === 3 && index > 0 ? 'min-[620px]:border-l' : '',
                 checked ? 'bg-accent-subtle' : '',
@@ -318,7 +314,10 @@ export function StartInterview({ hasSessions }: { hasSessions: boolean }) {
                 {/* ! motion-safe/motion-reduce as the room does it: Pass 3 §7
                     ! requires prefers-reduced-motion be respected on every
                     ! transition, `starting` included. */}
-                <span aria-hidden="true" className="flex h-3 items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="flex h-3 items-center gap-1"
+                >
                   {[0, -0.3, -0.6].map((delay) => (
                     <i
                       key={delay}

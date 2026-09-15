@@ -55,7 +55,7 @@ const { SessionConfigError } = await import('@/lib/session/config');
 const { ModelResponseError, ModelUnavailableError } =
   await import('@/lib/model/types');
 const { parseInterviewState } = await import('./machine');
-const { SEED_QUESTIONS } = await import('./questions');
+const { SEED_QUESTIONS, SEED_TOPIC_IDS } = await import('./questions');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -88,12 +88,18 @@ beforeEach(() => {
   );
   recordQuestionExposureMock.mockResolvedValue(undefined);
 
-  sessionCreateMock.mockImplementation(async ({ data }) => ({
-    id: 'session-123',
-    ...data,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  }));
+  let lastCreatedSession: Record<string, unknown> | null = null;
+
+  sessionCreateMock.mockImplementation(async ({ data }) => {
+    const record = {
+      id: 'session-123',
+      ...data,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    lastCreatedSession = record;
+    return record;
+  });
 
   sessionUpdateMock.mockImplementation(async ({ data }) => ({
     id: 'session-123',
@@ -104,13 +110,14 @@ beforeEach(() => {
     tokensOut: data.tokensOut?.increment ?? 30,
     costUsd: data.costUsd?.increment ?? 0.000025,
     practice: false,
-    config: {
-      topic: 'system-design',
-      style: 'startup',
-      length: 'standard',
-      difficulty: 3,
-      practice: false,
-    },
+    config: data.config ??
+      lastCreatedSession?.config ?? {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+        difficulty: 3,
+        practice: false,
+      },
   }));
 
   messageCreateMock.mockImplementation(async ({ data }) => ({
@@ -592,6 +599,19 @@ describe('advanceInterviewSession', () => {
       },
     };
     sessionFindUniqueMock.mockResolvedValueOnce(sessionProbeExhausted);
+    getAvailableQuestionForTopicMock.mockResolvedValueOnce({
+      id: 'seed-sys-scaling-reads',
+      conceptId: 'scaling-reads',
+      kind: 'INTERVIEW',
+      prompt:
+        'Our primary database is saturated with read queries during peak traffic. How would you scale reads while accounting for replica lag and read-your-own-writes guarantees?',
+      modelAnswer: 'Key criteria and solution tradeoffs',
+      difficulty: 3,
+      source: 'authored',
+      approved: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     generateMock.mockResolvedValueOnce({
       text: 'Our primary database is saturated with read queries. How would you scale reads?',
       usage: { tokensIn: 90, tokensOut: 30 },
@@ -626,8 +646,13 @@ describe('advanceInterviewSession', () => {
         phase: 'PROBING',
         probesCount: 1,
         turnCount: 4,
-        // Both system-design seed questions have been asked
-        askedQuestionIds: ['seed-sys-cache-inv', 'seed-sys-scaling-reads'],
+        // All 4 system-design seed questions have been asked
+        askedQuestionIds: [
+          'seed-sys-cache-inv',
+          'seed-sys-scaling-reads',
+          'seed-sys-api-contract-evolution',
+          'seed-sys-cache-stampede',
+        ],
       },
     };
     sessionFindUniqueMock.mockResolvedValueOnce(sessionAllQuestionsAsked);
@@ -1048,5 +1073,95 @@ describe('advanceInterviewSession', () => {
 
       expect(recordQuestionExposureMock).not.toHaveBeenCalled();
     });
+  });
+
+  describe('Deep interview question sustainability across all topics (Issue #34)', () => {
+    for (const topic of SEED_TOPIC_IDS) {
+      it(`sustains a Deep interview for topic "${topic}" without question exhaustion`, async () => {
+        const currentSessionResult = await createInterviewSession({
+          userId: 'user-456',
+          input: {
+            topic,
+            style: 'startup',
+            length: 'deep',
+          },
+        });
+
+        expect(currentSessionResult.session.config.length).toBe('deep');
+        expect(currentSessionResult.session.config.turnCap).toBe(26);
+        expect(currentSessionResult.session.config.probeBudget).toBe(3);
+        expect(currentSessionResult.session.state?.phase).toBe('ASKING');
+
+        let currentState = currentSessionResult.session.state!;
+        const messages: Array<{
+          id: string;
+          role: string;
+          content: string;
+          conceptId: string | null;
+          createdAt: Date;
+        }> = [
+          {
+            id: 'msg-init',
+            role: 'ASSISTANT',
+            content: currentSessionResult.message.content,
+            conceptId: currentSessionResult.question.conceptId,
+            createdAt: new Date(),
+          },
+        ];
+
+        while (!currentState.isCompleted) {
+          const sessionMockData = {
+            id: 'session-123',
+            userId: 'user-456',
+            type: 'INTERVIEW',
+            status: 'ACTIVE',
+            practice: false,
+            config: currentSessionResult.session.config,
+            state: currentState,
+            messages: [...messages],
+          };
+
+          sessionFindUniqueMock.mockResolvedValueOnce(sessionMockData);
+
+          const turnResult = await advanceInterviewSession({
+            sessionId: 'session-123',
+            userId: 'user-456',
+            content: 'Detailed technical response demonstrating key criteria.',
+          });
+
+          currentState = turnResult.state;
+          messages.push({
+            id: `msg-user-${currentState.turnCount}`,
+            role: 'USER',
+            content: turnResult.userMessage.content,
+            conceptId: turnResult.userMessage.conceptId ?? null,
+            createdAt: new Date(),
+          });
+
+          if (turnResult.interviewerMessage) {
+            messages.push({
+              id: `msg-interviewer-${currentState.turnCount}`,
+              role: 'ASSISTANT',
+              content: turnResult.interviewerMessage.content,
+              conceptId: turnResult.interviewerMessage.conceptId ?? null,
+              createdAt: new Date(),
+            });
+          }
+        }
+
+        expect(currentState.isCompleted).toBe(true);
+        expect(currentState.completionReason).toBe('TURN_CAP_REACHED');
+        expect(currentState.completionReason).not.toBe('QUESTIONS_EXHAUSTED');
+        expect(currentState.turnCount).toBe(26);
+        expect(currentState.askedQuestionIds.length).toBe(4);
+
+        const topicSeedIds = SEED_QUESTIONS.filter(
+          (q) => q.topicId === topic,
+        ).map((q) => q.id);
+        for (const askedId of currentState.askedQuestionIds) {
+          expect(topicSeedIds).toContain(askedId);
+        }
+      });
+    }
   });
 });
