@@ -8,7 +8,8 @@
 > |---|---|---|---|
 > | 1 | #2 | Visual foundation — tokens, themes, type, charts, primitives | Delivered → `designs/loop-visual-foundation.html`, Graphite / Cobalt selected |
 > | 2 | #6 | Interview room (text) | Delivered → `designs/interview-room.html`, shipped as `/interview/[id]` |
-> | 3 | #32 | Session setup — the doorway into the room | Not yet run |
+> | 3 | #32 | Session setup — the doorway into the room | Delivered → `designs/start-interview.html`, shipped as `/` |
+> | 4 | #11 | Next-action dashboard, proficiency map, interview history | Not yet run |
 
 ---
 
@@ -685,4 +686,296 @@ Additionally:
 - Style and length read as *kinds*, not as a difficulty ramp.
 - The screen is answerable in one keypress, and looks complete on arrival.
 - It is recognisably the same product as the room it opens onto, built from the
+  foundation's tokens rather than beside them.
+
+---
+
+# Pass 4 — Next-action dashboard, proficiency map, history (issue #11)
+
+> Prompt for Open Design, covering GitHub issue #11 — *Next-action dashboard*.
+> Reads on top of Pass 1's foundation, Pass 2's room and Pass 3's doorway.
+> Sources: `DESIGN.md` §1 (instrument register), §3 (charts authored for dark),
+> §4 (this screen), §7 (the four states that carry semantics) ·
+> `docs/adr/0002` (unknown is not zero) · `docs/adr/0003` (evaluator variance —
+> why small trend movement is noise) · `docs/adr/0006` (a verdict the user would
+> believe) · `docs/adr/0009` (practice) · `docs/adr/0010` (partial) ·
+> `docs/adr/0012` (opened daily — the stopping condition) · `docs/adr/0013`
+> (design-first).
+
+## 1. What to design
+
+Three surfaces, in order of importance:
+
+1. **The dashboard** — the landing surface, answering one question: *what should
+   I do right now?*
+2. **The full proficiency map** — behind a deliberate click from the dashboard.
+3. **The interview history list** — behind a deliberate click from the dashboard.
+
+The dashboard's shape is fixed by `DESIGN.md` §4:
+
+```
+[ topic: readiness line — quiet, includes "not yet measured" ]
+[ PRIMARY ACTION — start interview / drill X / review N due ]
+[ trend sparkline per active topic · review queue count ]
+```
+
+**Build from the delivered system.** `designs/loop-visual-foundation.html` is the
+Graphite / Cobalt foundation. `designs/interview-room.html` and
+`designs/start-interview.html` are the screens this one leads to. Use their custom
+properties and primitives. Do not introduce new tokens, a new accent, or a second
+type scale. If a surface genuinely needs something the system lacks, add it in the
+system's idiom and say so explicitly in a note.
+
+The foundation already contains three of this pass's primitives at component
+scale, inside its constraint-test panel: `.readiness-line`, `.next-action` and
+`.obligation-strip`. **They are a starting point, not the answer** — the same
+relationship Pass 2 had to `.focus-room`. They prove the hierarchy works in a
+12px-padded panel; they do not decide whether it holds a full viewport.
+
+## 2. Why this screen is hard
+
+**It is the screen whose honesty the whole product rests on.** Everything else
+Loop does is measurement; this is where measurement gets displayed back, daily, to
+the person being measured. `docs/adr/0006` argues the verdict is only believable
+because the product does not flatter. A dashboard that flatters undermines the
+verdict two screens later.
+
+**It must survive being mostly empty of data, for months.** After a baseline
+interview roughly **6 of 61 concepts** are measured. That is not an edge case —
+`docs/adr/0002` names it the common early state. The design problem is that the
+honest rendering of "55 unmeasured" is a wall of grey, which is demoralising, and
+a product that is demoralising to open fails `docs/adr/0012`'s stopping condition
+by measuring the author's tolerance rather than Loop's teaching.
+
+This is the exact tension the next-action shape exists to resolve: a page that
+needs *one recommendation*, not forty data points, is equally useful on day one
+and day ninety. Do not undo that by designing a grid.
+
+**It is seen more often than any other screen**, at the moment of least
+momentum — at night, after work, deciding whether to do this at all.
+
+## 3. The composition, decided
+
+Settled. Do not re-open these; design within them.
+
+**One primary action, and it is unmistakable.** The page leads with a single
+recommendation — start an interview, drill a named gap, or clear N due reviews.
+Not three equal options. The whole argument for this page shape is that it
+answers *what now* without the user doing triage.
+
+**The dashboard takes `/`.** The doorway (`designs/start-interview.html`, shipped)
+moves behind the primary action. Design the dashboard as the landing surface and
+treat the doorway as its destination — same register, same quiet, one step
+further in.
+
+**The readiness line is quiet, and it is not the verdict.** A per-topic line that
+includes "not yet measured" as a first-class reading. The full Readiness Verdict —
+the named external bar, the blocking reason, the uncalibrated caveat, the sample
+size — is **issue #18's surface, not this one**. Do not design it here. What
+belongs here is the quiet line; what must not appear is a pass/not-ready call.
+
+**All six topics, for now.** Active-topic selection is owned by issue #10 and is
+not built: there are six seeded topics and no way to mark which ones the user is
+preparing for. Design the readiness block for **all six**, and make it hold at one
+topic too — the list is expected to narrow once #10 ships. At six, on day one,
+every line reads "not yet measured", and that view must not read as a broken or
+empty page.
+
+The six topics, labelled verbatim as the doorway and room already label them:
+**System design · Frontend internals · Backend & REST APIs · Node.js · Postgres ·
+Behavioural**.
+
+## 4. The trend — what the data actually is
+
+**The trend series is each completed interview's overall score, in time order, per
+topic.** Not proficiency over time. This is a real constraint, not a
+simplification: nothing in the system retains what a concept's score *was*.
+Proficiency is stored as a current value and overwritten on each write. Issue #37
+records that gap and is deliberately deferred.
+
+So a sparkline here plots **report overall scores across sessions** — the shape
+the foundation's existing sparkline already assumes ("↑ 0.8 across 7 sessions").
+Design against that, and do not imply per-concept movement over time.
+
+**Practice and partial sessions are excluded from the trend, and the exclusion is
+visible.** `docs/adr/0009` (practice) and `docs/adr/0010` (partial) exclude both
+from the Readiness Verdict; the trend follows the same rule, or the line becomes
+farmable in exactly the way those decisions prevent. But silent exclusion reads as
+a bug — a user who runs a practice session and sees the line not move needs to
+know why. Design a quiet statement of what was counted and what was not:
+
+> 7 measured sessions · 2 practice, not counted
+
+**Regression is shown as plainly as progress** (`DESIGN.md` §3, `docs/adr/0002`).
+A declining line is rendered declining — not softened, not recoloured to an alarm,
+not annotated with encouragement. Loop reports; it does not scold. The foundation
+defines `.series.regress` for this; use it or better it.
+
+**Small movement is noise, and the design should not overstate it.**
+`docs/adr/0003` gates evaluator variance at ±1 across 5 runs. A 0.3 change between
+two sessions is within measurement error. Consider whether the trend should say so
+rather than rendering every wobble as signal — argue your choice in a note.
+
+**The trend needs an honest pre-data state.** With zero or one measured session
+there is no line to draw. The foundation's constraint panel says "Trend appears
+after two measured sessions", which is the right register. Design it.
+
+## 5. What must never appear
+
+Absent, not merely styled down. If it can be reached for later, it is wrong.
+
+- **Streaks, badges, levels, XP, trophies, day counters, progress rings that only
+  fill.** `DESIGN.md` §1 and §7 forbid these at system level; this is the screen
+  where they would be reached for.
+- **Any number engineered to only rise.** If a metric cannot go down, it does not
+  belong on this page.
+- **Manufactured urgency or guilt.** No "you haven't practiced in 3 days", no
+  "keep it up", no nudge that rewards showing up rather than improving. The review
+  queue count is a real obligation and may be stated; an invented one may not.
+- **Celebration of any kind** — confetti, flourishes, "Great job!", green-means-
+  well-done. A score that dropped is shown dropping.
+- **The full Readiness Verdict** — pass/not-ready, the named bar, the blocking
+  reason, the calibration caveat. That is #18's screen.
+- **A difficulty control or any difficulty value.** Same rule as the doorway and
+  the room: the system owns difficulty (`docs/adr/0009`) and even a neutral display
+  reads as a performance signal.
+- Token counts, cost readouts, session ids, raw model or provider names.
+
+## 6. Tone
+
+Instrument, throughout. This is the shell register from `DESIGN.md` §1 — neutral,
+precise, measured, gets out of the way. There is no dialogue on these surfaces and
+therefore no warm register: the warmth in this product lives inside interviewer and
+tutor speech, and none of it appears here.
+
+Its credibility comes from being cold. A readiness reading the user will believe
+reads more credible from a measuring device than from something that wants them to
+feel good.
+
+But cold is not dead. This is the screen opened daily, and the same tension the
+doorway carries applies: it must be worth opening while promising nothing.
+
+## 7. States to deliver
+
+Each as a full-viewport screen, dark and light, at desktop and ~400px, **each with
+a visible caption naming it**.
+
+### The dashboard
+
+**a. Day one — nothing measured.** No interviews exist. Every topic reads "not yet
+measured", there is no trend, and the primary action is to establish a baseline.
+**This is the state that decides whether the design succeeds** — it is what the
+user sees before Loop has earned any trust, and the state most likely to read as a
+broken or empty product. It must be honest that nothing is known and still be worth
+acting on.
+
+**b. Early — partly measured.** The common state for months: a baseline has run,
+roughly 6 of 61 concepts are measured, two topics have a reading and four do not,
+and the trend has one or two points. Mixed measured and unmeasured readiness lines
+sitting together, honestly.
+
+**c. Established — the routine view.** Several topics measured, a real trend across
+7+ sessions, a review queue with items, and a primary action that is a specific
+drill rather than a generic start. Show the page working as a daily instrument.
+
+**d. Regression.** A topic's trend is declining and the dashboard says so plainly.
+Show a down-delta alongside an up-delta so the two treatments can be compared
+directly. Neither is styled as alarm or as celebration.
+
+**e. Report pending.** An interview finished and the Evaluator has not produced its
+report yet (it runs as a swept job, so this is a real dwell state, not a flash).
+The dashboard must say what is happening without implying a result.
+
+**f. Error / data unavailable.** The dashboard's data could not be loaded. The
+foundation's error banner is the reference — a banner, not a modal, never raw error
+text, and the page must not collapse into blankness.
+
+### The proficiency map
+
+**g. The map, mostly unmeasured.** All 61 concepts across 6 topics, with ~6
+measured. **This is the wall-of-grey problem stated precisely**, and the reason
+`DESIGN.md` §4 put this surface behind a click rather than on the landing page.
+Unmeasured must read as *unmeasured* — not as a bad score, not a zero-length bar,
+not an empty progress track (`docs/adr/0002`). The foundation's `.unmeasured-track`
+and `—` output are the reference. Make the measured minority findable without
+making the unmeasured majority read as failure.
+
+**h. The map, well measured.** The same surface later, most concepts measured, so
+the density and ordering can be judged when there is real data to show.
+
+### The history list
+
+**i. History — the three session classes together.** One dense list containing
+normal, **practice** and **partial** sessions. Per `DESIGN.md` §7 these look alike
+and count differently, and if that is not legible at a glance the verdict's
+integrity argument collapses. Use the foundation's marker system
+(`.marker.normal` / `.practice` / `.partial`) — not a coloured status-pill soup.
+Each row has what the data actually carries: topic, when, duration, its class, and
+its score or an explicit "excluded".
+
+Note: **resumable** is a voice-session state (`docs/adr/0010`) and voice is not
+built. The foundation defines the marker; do not invent a resumable row here.
+
+**j. History — empty.** No interviews yet. Must not feel broken, and must not
+compensate with encouragement.
+
+## 8. Accessibility and interaction
+
+- **Keyboard-first.** Every action and every deliberate click reachable without a
+  mouse, with the foundation's designed focus ring visible on each.
+- **Charts are not images.** Every sparkline, bar and trend line needs an accessible
+  text equivalent — the foundation's sparklines carry `role="img"` with an
+  `aria-label` stating the actual movement ("Score declined from 7.2 to 6.4").
+  Follow that. A trend the screen reader cannot read is a trend half the product's
+  claim is invisible in.
+- **No meaning by colour alone.** Regression must be distinguishable from progress
+  without relying on hue — the foundation uses a dashed stroke and a distinct end
+  marker for exactly this reason.
+- **Every label paired with its control** via `for`/`id` or wrapping. Zero "no
+  label associated with a form field" console issues. Carried from Pass 1; Pass 2
+  shipped this defect and Pass 3 had to fix it.
+- Tabular figures on every column of scores or counts.
+- Respect `prefers-reduced-motion` on every transition.
+- WCAG AA for all text in both themes; state the ratios for anything borderline.
+
+## 9. Output
+
+Same technical constraints as Pass 1 §9 — plain semantic HTML + CSS, tokens as
+custom properties, `data-theme` for light, no component library, no build step,
+Tailwind v4 / React 19 / Next.js 16 as the destination.
+
+Additionally:
+
+- **Consume the foundation's tokens; do not redefine them.** The stylesheet should
+  read as an extension of `designs/loop-visual-foundation.html`, not a parallel
+  system. Pass 2 redeclared the entire palette inline and Pass 3 repeated it —
+  do not repeat it a third time. Not one hex literal from the foundation should
+  appear in this export's own rules.
+- Deliver as **one page containing all ten states** (§7 a–j), **each with a visible
+  caption naming it**, dark and light, so the set can be judged together.
+- Use realistic data, not lorem. Real topic labels, real concept names from the six
+  topics, scores in the 1–10 range the evaluator actually emits, and the four
+  dimension names it scores: **correctness, depth, tradeoffs, communication**.
+- Static shape and feel only. Data fetching, routing and state are ordinary
+  implementation work (`docs/adr/0013`).
+- Where a state implies a transition (a trend loading, a report arriving, a click
+  into the map), describe the intended motion in a note. Do not build a JS
+  prototype.
+
+## 10. How I will judge this
+
+- **State (a) is honest about knowing nothing, and still worth opening.** This is
+  the whole issue and it is a judgement call — the reason #11 is HITL. Everything
+  else is secondary.
+- The page leads with one action, and I know what to do without triaging.
+- "Not yet measured" reads as unmeasured everywhere it appears — never as zero,
+  never as a bad score, never as a wall of gloom.
+- The trend is honest: regression as plain as progress, exclusions visible, no
+  number that only rises.
+- The proficiency map makes 55 unmeasured concepts survivable to look at.
+- Normal, practice and partial are unmistakable at a glance in the history list.
+- Nothing on any of the three surfaces flatters, nudges, congratulates, or
+  manufactures urgency.
+- Charts were authored for the dark ground, verified side by side in both themes.
+- It is recognisably the same product as the room and the doorway, built from the
   foundation's tokens rather than beside them.

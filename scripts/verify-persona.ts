@@ -15,6 +15,7 @@ async function main() {
     probeBudget: 1,
     turnCap: 8,
     practice: false,
+    baseline: false,
   };
 
   const question = getSeedQuestion('system-design', 'cache-invalidation');

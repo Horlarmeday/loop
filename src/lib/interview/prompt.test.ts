@@ -12,6 +12,7 @@ describe('assembleInterviewerPrompt', () => {
     probeBudget: 2,
     turnCap: 16,
     practice: false,
+    baseline: false,
   };
 
   const sampleQuestion = getSeedQuestion('system-design', 'cache-invalidation');

@@ -3,7 +3,11 @@ import { prisma } from '@/lib/db';
 import type { ReportData } from '@/lib/evaluator/types';
 import type { Prisma, UserConceptProficiency } from '@prisma/client';
 import { applyReportOutcome, calculateTopicReadiness } from './scoring';
-import type { ConceptProficiencyState, TopicReadinessResult } from './types';
+import {
+  BASELINE_SCORE,
+  type ConceptProficiencyState,
+  type TopicReadinessResult,
+} from './types';
 
 export type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -68,15 +72,17 @@ export async function buildProficiencyUpserts(
     userId: string;
     report: ReportData;
     isApproved?: boolean;
+    baselineConceptIds?: string[];
   },
 ): Promise<Prisma.PrismaPromise<UserConceptProficiency>[]> {
-  const { userId, report, isApproved = true } = opts;
+  const { userId, report, isApproved = true, baselineConceptIds = [] } = opts;
 
-  // Extract all unique concept IDs touched by the report
+  // Extract all unique concept IDs touched by the report or baseline session
   const touchedConceptIds = Array.from(
     new Set([
       ...report.strengths.map((s) => s.conceptId),
       ...report.gaps.map((g) => g.conceptId),
+      ...baselineConceptIds,
     ]),
   );
 
@@ -104,8 +110,29 @@ export async function buildProficiencyUpserts(
     });
   }
 
-  // Compute updated proficiency states via pure arithmetic
+  // Compute updated proficiency states via pure arithmetic for evaluated strengths and gaps
   const updatedMap = applyReportOutcome(existingMap, report, isApproved);
+
+  // For baseline sessions, any asked concept with no strengths or gaps (neutral answer)
+  // is confirmed at BASELINE_SCORE (50.0) with assessed: true.
+  for (const conceptId of baselineConceptIds) {
+    if (!updatedMap.has(conceptId)) {
+      const existing = existingMap.get(conceptId);
+      const score =
+        existing?.assessed && existing.score !== null
+          ? existing.score
+          : BASELINE_SCORE;
+      updatedMap.set(conceptId, {
+        score,
+        assessed: true,
+        reps: existing?.reps ?? 0,
+        easeFactor: existing?.easeFactor ?? 2.5,
+        intervalDays: existing?.intervalDays ?? 0,
+        nextReviewAt: existing?.nextReviewAt,
+        delta: 0,
+      });
+    }
+  }
 
   return Array.from(updatedMap.entries()).map(([conceptId, state]) =>
     db.userConceptProficiency.upsert({
@@ -143,6 +170,7 @@ export async function applyReportToProficiencies(
     userId: string;
     report: ReportData;
     isApproved?: boolean;
+    baselineConceptIds?: string[];
   },
 ): Promise<UserConceptProficiency[]> {
   const operations = await buildProficiencyUpserts(db, opts);

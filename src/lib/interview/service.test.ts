@@ -7,6 +7,8 @@ const sessionFindUniqueMock = vi.fn();
 const messageCreateMock = vi.fn();
 const transactionMock = vi.fn();
 
+const questionFindManyMock = vi.fn();
+
 vi.mock('@/lib/db', () => ({
   prisma: {
     session: {
@@ -17,16 +19,22 @@ vi.mock('@/lib/db', () => ({
     message: {
       create: messageCreateMock,
     },
+    question: {
+      findMany: questionFindManyMock,
+    },
     $transaction: transactionMock,
   },
 }));
 
 const getAvailableQuestionForTopicMock = vi.fn();
+const getAvailableQuestionForActiveTopicsMock = vi.fn();
 const recordQuestionExposureMock = vi.fn();
 
 vi.mock('@/lib/questions', () => ({
   getAvailableQuestionForTopic: (...args: unknown[]) =>
     getAvailableQuestionForTopicMock(...args),
+  getAvailableQuestionForActiveTopics: (...args: unknown[]) =>
+    getAvailableQuestionForActiveTopicsMock(...args),
   recordQuestionExposure: (...args: unknown[]) =>
     recordQuestionExposureMock(...args),
 }));
@@ -88,6 +96,55 @@ beforeEach(() => {
   );
   recordQuestionExposureMock.mockResolvedValue(undefined);
 
+  questionFindManyMock.mockImplementation(
+    async ({ where }: { where?: { id?: { in?: string[] } } }) => {
+      const ids = where?.id?.in ?? [];
+      return ids.map((id) => {
+        const seed = SEED_QUESTIONS.find((q) => q.id === id);
+        return {
+          id,
+          concept: {
+            topicId: seed?.topicId ?? 'system-design',
+          },
+        };
+      });
+    },
+  );
+
+  getAvailableQuestionForActiveTopicsMock.mockImplementation(
+    async (topicIds: string[], opts?: { excludeQuestionIds?: string[] }) => {
+      for (const topicId of topicIds) {
+        const candidates = SEED_QUESTIONS.filter(
+          (q) =>
+            q.topicId === topicId &&
+            (!opts?.excludeQuestionIds ||
+              !opts.excludeQuestionIds.includes(q.id)),
+        );
+        if (candidates.length > 0) {
+          const chosen =
+            candidates[Math.floor(Math.random() * candidates.length)];
+          return {
+            question: {
+              id: chosen.id,
+              conceptId: chosen.conceptId,
+              kind: 'INTERVIEW',
+              prompt: chosen.prompt,
+              modelAnswer:
+                chosen.modelAnswer ?? 'Key criteria and solution tradeoffs',
+              difficulty: 3,
+              source: 'authored',
+              approved: true,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+            topicId,
+          };
+        }
+      }
+      return { question: null, topicId: null };
+    },
+  );
+
   let lastCreatedSession: Record<string, unknown> | null = null;
 
   sessionCreateMock.mockImplementation(async ({ data }) => {
@@ -110,6 +167,7 @@ beforeEach(() => {
     tokensOut: data.tokensOut?.increment ?? 30,
     costUsd: data.costUsd?.increment ?? 0.000025,
     practice: false,
+    baseline: (lastCreatedSession as { baseline?: boolean } | null)?.baseline ?? false,
     config: data.config ??
       lastCreatedSession?.config ?? {
         topic: 'system-design',
@@ -154,12 +212,14 @@ describe('createInterviewSession', () => {
         type: 'INTERVIEW',
         status: 'ACTIVE',
         practice: false,
+        baseline: false,
         config: {
           topic: 'system-design',
           style: 'startup',
           length: 'standard',
           difficulty: 3,
           practice: false,
+          baseline: false,
           probeBudget: 2,
           turnCap: 16,
         },
@@ -207,6 +267,40 @@ describe('createInterviewSession', () => {
 
     expect(result.question.topicId).toBe('system-design');
     expect(result.message.content).toContain('cache invalidation');
+  });
+
+  it('creates baseline session with fixed parameters and pulls initial question from activeTopics', async () => {
+    const result = await createInterviewSession({
+      userId: 'user-456',
+      input: {
+        baseline: true,
+        activeTopics: ['system-design', 'frontend-internals'],
+      },
+    });
+
+    expect(result.session.baseline).toBe(true);
+    expect(result.session.config.baseline).toBe(true);
+    expect(result.session.config.activeTopics).toEqual([
+      'system-design',
+      'frontend-internals',
+    ]);
+    expect(result.session.config.difficulty).toBe(3);
+    expect(result.session.config.style).toBe('big tech');
+    expect(result.session.config.practice).toBe(false);
+    expect(result.session.config.probeBudget).toBe(1);
+
+    expect(sessionCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          baseline: true,
+          practice: false,
+        }),
+      }),
+    );
+    expect(getAvailableQuestionForActiveTopicsMock).toHaveBeenCalledWith(
+      ['system-design', 'frontend-internals'],
+      expect.anything(),
+    );
   });
 
   it('draws from every seed question for the topic rather than a fixed one', async () => {
@@ -1163,5 +1257,245 @@ describe('advanceInterviewSession', () => {
         }
       });
     }
+  });
+
+  describe('Baseline interview multi-topic progression', () => {
+    it('runs baseline across multiple active topics and finishes with TURN_CAP_REACHED', async () => {
+      const activeTopics = ['system-design', 'frontend-internals'];
+      const currentSessionResult = await createInterviewSession({
+        userId: 'user-456',
+        input: {
+          baseline: true,
+          activeTopics,
+        },
+      });
+
+      expect(currentSessionResult.session.baseline).toBe(true);
+      expect(currentSessionResult.session.config.baseline).toBe(true);
+      expect(currentSessionResult.session.config.probeBudget).toBe(1);
+
+      let currentState = currentSessionResult.session.state!;
+      const messages: Array<{
+        id: string;
+        role: string;
+        content: string;
+        conceptId: string | null;
+        createdAt: Date;
+      }> = [
+        {
+          id: 'msg-init',
+          role: 'ASSISTANT',
+          content: currentSessionResult.message.content,
+          conceptId: currentSessionResult.question.conceptId,
+          createdAt: new Date(),
+        },
+      ];
+
+      while (!currentState.isCompleted) {
+        const sessionMockData = {
+          id: 'session-123',
+          userId: 'user-456',
+          type: 'INTERVIEW',
+          status: 'ACTIVE',
+          practice: false,
+          baseline: true,
+          config: currentSessionResult.session.config,
+          state: currentState,
+          messages: [...messages],
+        };
+
+        sessionFindUniqueMock.mockResolvedValueOnce(sessionMockData);
+
+        const turnResult = await advanceInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+          content: 'Solid technical response addressing requirements.',
+        });
+
+        currentState = turnResult.state;
+        messages.push({
+          id: `msg-user-${currentState.turnCount}`,
+          role: 'USER',
+          content: turnResult.userMessage.content,
+          conceptId: turnResult.userMessage.conceptId ?? null,
+          createdAt: new Date(),
+        });
+
+        if (turnResult.interviewerMessage) {
+          messages.push({
+            id: `msg-interviewer-${currentState.turnCount}`,
+            role: 'ASSISTANT',
+            content: turnResult.interviewerMessage.content,
+            conceptId: turnResult.interviewerMessage.conceptId ?? null,
+            createdAt: new Date(),
+          });
+        }
+      }
+
+      expect(currentState.isCompleted).toBe(true);
+      expect(currentState.completionReason).toBe('TURN_CAP_REACHED');
+      // For 2 active topics, target count is 2 questions
+      expect(currentState.askedQuestionIds.length).toBe(2);
+      // Total 8 turns (4 interviewer messages + 4 candidate responses)
+      expect(currentState.turnCount).toBe(8);
+    });
+
+    it('runs baseline for single active topic with 2 questions target', async () => {
+      const activeTopics = ['system-design'];
+      const currentSessionResult = await createInterviewSession({
+        userId: 'user-456',
+        input: {
+          baseline: true,
+          activeTopics,
+        },
+      });
+
+      let currentState = currentSessionResult.session.state!;
+      const messages: Array<{
+        id: string;
+        role: string;
+        content: string;
+        conceptId: string | null;
+        createdAt: Date;
+      }> = [
+        {
+          id: 'msg-init',
+          role: 'ASSISTANT',
+          content: currentSessionResult.message.content,
+          conceptId: currentSessionResult.question.conceptId,
+          createdAt: new Date(),
+        },
+      ];
+
+      while (!currentState.isCompleted) {
+        const sessionMockData = {
+          id: 'session-123',
+          userId: 'user-456',
+          type: 'INTERVIEW',
+          status: 'ACTIVE',
+          practice: false,
+          baseline: true,
+          config: currentSessionResult.session.config,
+          state: currentState,
+          messages: [...messages],
+        };
+
+        sessionFindUniqueMock.mockResolvedValueOnce(sessionMockData);
+
+        const turnResult = await advanceInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+          content: 'Detailed response.',
+        });
+
+        currentState = turnResult.state;
+        messages.push({
+          id: `msg-user-${currentState.turnCount}`,
+          role: 'USER',
+          content: turnResult.userMessage.content,
+          conceptId: turnResult.userMessage.conceptId ?? null,
+          createdAt: new Date(),
+        });
+
+        if (turnResult.interviewerMessage) {
+          messages.push({
+            id: `msg-interviewer-${currentState.turnCount}`,
+            role: 'ASSISTANT',
+            content: turnResult.interviewerMessage.content,
+            conceptId: turnResult.interviewerMessage.conceptId ?? null,
+            createdAt: new Date(),
+          });
+        }
+      }
+
+      expect(currentState.isCompleted).toBe(true);
+      expect(currentState.completionReason).toBe('TURN_CAP_REACHED');
+      // For 1 active topic, target count is 2 questions
+      expect(currentState.askedQuestionIds.length).toBe(2);
+      expect(currentState.turnCount).toBe(8);
+    });
+
+    it('runs baseline across 4 active topics, asking 4 questions over 16 turns', async () => {
+      const activeTopics = [
+        'system-design',
+        'frontend-internals',
+        'backend-rest-apis',
+        'postgres',
+      ];
+      const currentSessionResult = await createInterviewSession({
+        userId: 'user-456',
+        input: {
+          baseline: true,
+          activeTopics,
+        },
+      });
+
+      expect(currentSessionResult.session.config.turnCap).toBe(16);
+
+      let currentState = currentSessionResult.session.state!;
+      const messages: Array<{
+        id: string;
+        role: string;
+        content: string;
+        conceptId: string | null;
+        createdAt: Date;
+      }> = [
+        {
+          id: 'msg-init',
+          role: 'ASSISTANT',
+          content: currentSessionResult.message.content,
+          conceptId: currentSessionResult.question.conceptId,
+          createdAt: new Date(),
+        },
+      ];
+
+      while (!currentState.isCompleted) {
+        const sessionMockData = {
+          id: 'session-123',
+          userId: 'user-456',
+          type: 'INTERVIEW',
+          status: 'ACTIVE',
+          practice: false,
+          baseline: true,
+          config: currentSessionResult.session.config,
+          state: currentState,
+          messages: [...messages],
+        };
+
+        sessionFindUniqueMock.mockResolvedValueOnce(sessionMockData);
+
+        const turnResult = await advanceInterviewSession({
+          sessionId: 'session-123',
+          userId: 'user-456',
+          content: 'Thorough answer covering system trade-offs.',
+        });
+
+        currentState = turnResult.state;
+        messages.push({
+          id: `msg-user-${currentState.turnCount}`,
+          role: 'USER',
+          content: turnResult.userMessage.content,
+          conceptId: turnResult.userMessage.conceptId ?? null,
+          createdAt: new Date(),
+        });
+
+        if (turnResult.interviewerMessage) {
+          messages.push({
+            id: `msg-interviewer-${currentState.turnCount}`,
+            role: 'ASSISTANT',
+            content: turnResult.interviewerMessage.content,
+            conceptId: turnResult.interviewerMessage.conceptId ?? null,
+            createdAt: new Date(),
+          });
+        }
+      }
+
+      expect(currentState.isCompleted).toBe(true);
+      expect(currentState.completionReason).toBe('TURN_CAP_REACHED');
+      // For 4 active topics, target count is 4 questions
+      expect(currentState.askedQuestionIds.length).toBe(4);
+      // 4 questions * 4 turns each = 16 turns
+      expect(currentState.turnCount).toBe(16);
+    });
   });
 });

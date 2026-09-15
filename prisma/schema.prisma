@@ -27,6 +27,7 @@ model User {
   id        String    @id @default(cuid())
   email     String    @unique
   name      String?
+  activeTopics String[] @default([])
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   sessions  Session[]
@@ -46,6 +47,7 @@ model Session {
   config    Json?
   state     Json?
   practice  Boolean       @default(false)
+  baseline  Boolean       @default(false)
   tokensIn  Int           @default(0)
   tokensOut Int           @default(0)
   costUsd   Float         @default(0)
@@ -58,6 +60,7 @@ model Session {
   reportJob ReportJob?
 
   @@index([userId, startedAt])
+  @@index([userId, baseline])
 }
 
 model Message {

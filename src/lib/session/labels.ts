@@ -43,6 +43,7 @@ export const LENGTH_LABELS: Record<SessionLength, string> = {
 export const PRACTICE_COST = 'Excluded from the Readiness Verdict';
 
 export function topicLabel(topic: string): string {
+  if (topic === 'baseline') return 'Baseline interview';
   return TOPIC_LABELS[topic as TopicId] ?? topic;
 }
 

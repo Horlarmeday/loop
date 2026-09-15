@@ -10,4 +10,6 @@ export interface SessionConfig {
   practice: boolean;
   probeBudget: number;
   turnCap: number;
+  baseline: boolean;
+  activeTopics?: string[];
 }

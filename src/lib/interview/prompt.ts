@@ -51,7 +51,7 @@ export function assembleInterviewerPrompt(params: {
   const system = [
     'You are a senior fullstack engineering interviewer conducting a realistic mock interview.',
     getStyleGuidance(config.style),
-    `Target Topic: ${config.topic}`,
+    `Target Topic: ${question.topicId ?? config.topic}`,
     `Target Concept: ${question.conceptId}`,
     `System Difficulty: ${config.difficulty} of 5`,
     '',

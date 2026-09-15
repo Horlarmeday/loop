@@ -3,6 +3,7 @@ import type { Concept, Topic } from '@prisma/client';
 
 export * from './types';
 export * from './validate';
+export * from './active-topics';
 
 /**
  * Reads all topics from the database.

@@ -289,7 +289,11 @@ export function rehydrateInterviewState(opts: {
   const firstAssistantMsg = messages.find((m) => m.role === 'ASSISTANT');
   const initialQuestion =
     seedQuestions.find((q) => q.conceptId === firstAssistantMsg?.conceptId) ??
-    seedQuestions.find((q) => q.topicId === config.topic) ??
+    (config.baseline && config.activeTopics && config.activeTopics.length > 0
+      ? seedQuestions.find((q) =>
+          config.activeTopics!.includes(q.topicId ?? ''),
+        )
+      : seedQuestions.find((q) => q.topicId === config.topic)) ??
     seedQuestions[0];
 
   if (!initialQuestion) {
@@ -366,14 +370,34 @@ export function rehydrateInterviewState(opts: {
             : 'QUESTIONS_EXHAUSTED',
       });
     } else if (!shouldProbe(state)) {
+      const isBaseline = Boolean(
+        config.baseline &&
+          config.activeTopics &&
+          config.activeTopics.length > 0,
+      );
+
       const remaining = seedQuestions.filter(
         (q) =>
-          q.topicId === config.topic && !state.askedQuestionIds.includes(q.id),
+          (isBaseline
+            ? config.activeTopics!.includes(q.topicId ?? '')
+            : q.topicId === config.topic) &&
+          !state.askedQuestionIds.includes(q.id),
       );
-      if (remaining.length === 0) {
+
+      const baselineTargetReached =
+        isBaseline &&
+        (() => {
+          const targetCount =
+            config.activeTopics!.length <= 1
+              ? 2
+              : Math.min(config.activeTopics!.length, 4);
+          return state.questionIndex + 1 >= targetCount;
+        })();
+
+      if (remaining.length === 0 || baselineTargetReached) {
         state = next(state, {
           type: 'FINISH',
-          reason: 'QUESTIONS_EXHAUSTED',
+          reason: isBaseline ? 'TURN_CAP_REACHED' : 'QUESTIONS_EXHAUSTED',
         });
       }
     }

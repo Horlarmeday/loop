@@ -15,7 +15,7 @@ describe('sessionConfigInputSchema', () => {
       length: 'standard',
     };
     const parsed = sessionConfigInputSchema.parse(input);
-    expect(parsed).toEqual({ ...input, practice: false });
+    expect(parsed).toEqual({ ...input, practice: false, baseline: false });
   });
 
   it('rejects user-selected difficulty to preserve verdict integrity (ADR-0009)', () => {
@@ -98,6 +98,7 @@ describe('createSessionConfig', () => {
       length: 'deep',
       difficulty: DEFAULT_DIFFICULTY,
       practice: false,
+      baseline: false,
       probeBudget: 3,
       turnCap: 26,
     });
@@ -170,6 +171,7 @@ describe('parseSessionConfig', () => {
     const parsed = parseSessionConfig(raw);
     expect(parsed).toEqual({
       ...raw,
+      baseline: false,
       probeBudget: 1,
       turnCap: 8,
     });
@@ -187,7 +189,7 @@ describe('parseSessionConfig', () => {
     };
 
     const parsed = parseSessionConfig(rawWithLimits);
-    expect(parsed).toEqual(rawWithLimits);
+    expect(parsed).toEqual({ ...rawWithLimits, baseline: false });
   });
 
   it('defaults difficulty if omitted in raw config', () => {
@@ -269,3 +271,93 @@ describe('parseSessionConfig', () => {
     );
   });
 });
+
+describe('baseline session config', () => {
+  it('accepts valid baseline input and enforces fixed constraints', () => {
+    const baselineInput = {
+      baseline: true,
+      activeTopics: ['system-design', 'postgres'],
+    };
+
+    const parsed = sessionConfigInputSchema.parse(baselineInput);
+    expect(parsed.baseline).toBe(true);
+    expect(parsed.activeTopics).toEqual(['system-design', 'postgres']);
+    expect(parsed.practice).toBe(false);
+
+    const config = createSessionConfig(baselineInput);
+    expect(config).toEqual({
+      topic: 'baseline',
+      style: 'big tech',
+      length: 'quick',
+      difficulty: DEFAULT_DIFFICULTY,
+      practice: false,
+      baseline: true,
+      activeTopics: ['system-design', 'postgres'],
+      probeBudget: 1,
+      turnCap: 16,
+    });
+  });
+
+  it('rejects baseline session with practice: true', () => {
+    expect(() =>
+      sessionConfigInputSchema.parse({
+        baseline: true,
+        activeTopics: ['system-design'],
+        practice: true,
+      }),
+    ).toThrow(/practice/);
+  });
+
+  it('rejects baseline session with empty activeTopics', () => {
+    expect(() =>
+      sessionConfigInputSchema.parse({
+        baseline: true,
+        activeTopics: [],
+      }),
+    ).toThrow(/active topic/);
+  });
+
+  it('rejects baseline session with invalid topic IDs in activeTopics', () => {
+    expect(() =>
+      sessionConfigInputSchema.parse({
+        baseline: true,
+        activeTopics: ['invalid-topic'],
+      }),
+    ).toThrow();
+  });
+
+  it('parses stored baseline configuration correctly', () => {
+    const rawBaseline = {
+      topic: 'baseline',
+      style: 'big tech',
+      length: 'quick',
+      difficulty: 3,
+      practice: false,
+      baseline: true,
+      activeTopics: ['system-design', 'backend-rest-apis'],
+    };
+
+    const parsed = parseSessionConfig(rawBaseline);
+    expect(parsed).toEqual({
+      ...rawBaseline,
+      probeBudget: 1,
+      turnCap: 16,
+    });
+  });
+
+  it('rejects stored baseline configuration missing activeTopics', () => {
+    const invalidRawBaseline = {
+      topic: 'baseline',
+      style: 'big tech',
+      length: 'quick',
+      difficulty: 3,
+      practice: false,
+      baseline: true,
+    };
+
+    expect(() => parseSessionConfig(invalidRawBaseline)).toThrow(
+      SessionConfigError,
+    );
+  });
+});
+
