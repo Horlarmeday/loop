@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Loop · Dashboard</title>
+  <style data-od-inline-asset="designs/loop-foundation.css">@layer od-layout {
+  :where(.od-row,.od-row-top,.od-stack,.od-cluster,.od-grid,.od-field) > * { min-width:0; }
+  .od-row { display:flex; align-items:center; gap:var(--od-gap,8px); }
+  .od-row-top { display:flex; align-items:flex-start; gap:var(--od-gap,8px); }
+  .od-stack { display:flex; flex-direction:column; gap:var(--od-gap,8px); }
+  .od-cluster { display:flex; flex-wrap:wrap; align-items:center; gap:var(--od-gap,8px); }
+  .od-grid { display:grid; gap:var(--od-gap,12px); grid-template-columns:repeat(var(--od-cols,3),minmax(0,1fr)); }
+  .od-field { display:grid; gap:var(--od-gap,6px); }
+  .od-fill { flex:1 1 0; min-width:0; }
+  .od-fixed { flex:none; }
+  .od-touch { min-width:44px; min-height:44px; }
+}
+
+:root {
+  color-scheme:dark;
+  --font-ui:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  --color-background-base:#0c0d0f;
+  --color-background-raised:#14161a;
+  --color-background-overlay:#1b1e23;
+  --color-background-sunken:#08090b;
+  --color-border-subtle:#25282e;
+  --color-border-default:#343840;
+  --color-border-strong:#525865;
+  --color-text-primary:#f1f3f5;
+  --color-text-secondary:#b7bcc5;
+  --color-text-tertiary:#8c929e;
+  --color-text-disabled:#626873;
+  --color-accent:#7898ff;
+  --color-accent-hover:#91aaff;
+  --color-accent-active:#6385ee;
+  --color-accent-subtle:#18223e;
+  --color-focus:#a9bcff;
+  --color-danger:#d88e80;
+  --color-danger-subtle:#351f20;
+  --color-series-1:#91aaff;
+  --color-series-4:#cf8dd8;
+  --color-axis:#737a86;
+  --color-gridline:#292d34;
+  --color-negative-delta:#c0a6b0;
+  --color-unmeasured:#6b7280;
+  --radius:4px;
+  --panel-radius:6px;
+  --space-unit:4px;
+  --ease:cubic-bezier(.2,0,0,1);
+  --shadow-overlay:0 16px 44px rgba(0,0,0,.38);
+}
+
+[data-theme="light"] {
+  color-scheme:light;
+  --color-background-base:#f7f8fa;
+  --color-background-raised:#fff;
+  --color-background-overlay:#fff;
+  --color-background-sunken:#eff1f4;
+  --color-border-subtle:#e2e5e9;
+  --color-border-default:#cbd0d7;
+  --color-border-strong:#8b929d;
+  --color-text-primary:#16181c;
+  --color-text-secondary:#4e5560;
+  --color-text-tertiary:#69717d;
+  --color-text-disabled:#989fa9;
+  --color-accent:#315fcc;
+  --color-accent-hover:#244faf;
+  --color-accent-active:#1d4498;
+  --color-accent-subtle:#e8eeff;
+  --color-focus:#244faf;
+  --color-danger:#a44a3b;
+  --color-danger-subtle:#fae9e5;
+  --color-series-1:#315fcc;
+  --color-series-4:#8a3e91;
+  --color-axis:#69717d;
+  --color-gridline:#dfe3e8;
+  --color-negative-delta:#775766;
+  --color-unmeasured:#787f8a;
+  --shadow-overlay:0 16px 44px rgba(22,24,28,.16);
+}
+
+* { box-sizing:border-box; }
+button,input { font:inherit; }
+button,label,input { -webkit-tap-highlight-color:transparent; }
+
+.button {
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:calc(var(--space-unit) * 2);
+  padding:calc(var(--space-unit) * 2) calc(var(--space-unit) * 3);
+  border:1px solid transparent;
+  border-radius:var(--radius);
+  background:transparent;
+  color:var(--color-text-secondary);
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background 160ms var(--ease),border-color 160ms var(--ease),color 160ms var(--ease),opacity 160ms var(--ease),transform 100ms var(--ease);
+}
+
+.button.primary { background:var(--color-accent); color:var(--color-background-sunken); }
+.button.secondary { border-color:var(--color-border-default); background:var(--color-background-raised); color:var(--color-text-primary); }
+.button.ghost { border-color:transparent; color:var(--color-text-secondary); }
+.button:disabled { border-color:var(--color-border-subtle); background:var(--color-background-sunken); color:var(--color-text-disabled); cursor:not-allowed; }
+
+.control {
+  width:100%;
+  min-height:44px;
+  border:1px solid var(--color-border-default);
+  border-radius:var(--radius);
+  background:var(--color-background-sunken);
+  color:var(--color-text-primary);
+}
+
+.button:focus-visible,.control:focus-visible,.choice:focus-within,.practice-control:focus-within {
+  outline:2px solid var(--color-focus);
+  outline-offset:2px;
+}
+
+.marker {
+  display:inline-flex;
+  align-items:center;
+  gap:calc(var(--space-unit) * 2);
+  color:var(--color-text-secondary);
+  font:600 10px/16px var(--font-mono);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+
+.marker::before { content:""; display:block; width:8px; height:8px; border:1px solid var(--color-border-strong); }
+.marker.practice::before { border-radius:50%; background:repeating-linear-gradient(135deg,transparent 0 2px,var(--color-unmeasured) 2px 3px); }
+.marker.normal::before { background:var(--color-text-secondary); }
+.marker.partial::before { border-radius:1px; border-style:dashed; }
+
+.unmeasured-track {
+  height:8px;
+  border:1px solid var(--color-border-default);
+  background:repeating-linear-gradient(135deg,transparent 0 4px,var(--color-border-subtle) 4px 5px);
+}
+
+.banner {
+  display:flex;
+  align-items:flex-start;
+  gap:calc(var(--space-unit) * 3);
+  padding:calc(var(--space-unit) * 3) 0;
+  border-block:1px solid color-mix(in srgb,var(--color-danger) 45%,var(--color-border-default));
+}
+
+.banner-mark {
+  flex:none;
+  display:grid;
+  place-items:center;
+  width:18px;
+  height:18px;
+  margin-top:3px;
+  border:1px solid var(--color-danger);
+  color:var(--color-danger);
+  font:700 10px/1 var(--font-mono);
+}
+
+.banner strong,.banner span { display:block; }
+.banner strong { color:var(--color-danger); font-size:14px; }
+.banner span { margin-top:3px; color:var(--color-text-secondary); font-size:14px; }
+
+@media (hover:hover) {
+  .button:hover { background:var(--color-background-overlay); color:var(--color-text-primary); }
+  .button.primary:hover { background:var(--color-accent-hover); color:var(--color-background-sunken); }
+  .button.secondary:hover { border-color:var(--color-border-strong); }
+}
+
+.button:active { transform:translateY(1px); }
+
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
+</style>
+  <style>
+    html,body { margin:0; min-height:100%; background:var(--color-background-base); color:var(--color-text-primary); }
+    body { min-height:100dvh; font:15px/1.55 var(--font-ui); }
+    a { color:inherit; }
+    button,a { -webkit-tap-highlight-color:transparent; }
+    [hidden] { display:none!important; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+
+    .shell-header {
+      position:sticky;
+      z-index:20;
+      top:0;
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr) auto;
+      align-items:center;
+      gap:16px;
+      min-height:56px;
+      padding:0 24px;
+      border-bottom:1px solid var(--color-border-subtle);
+      background:color-mix(in srgb,var(--color-background-base) 94%,transparent);
+      backdrop-filter:blur(12px);
+    }
+    .wordmark { color:var(--color-text-primary); font-weight:680; letter-spacing:-.025em; text-decoration:none; }
+    .state-caption {
+      overflow:hidden;
+      color:var(--color-text-tertiary);
+      font:600 10px/16px var(--font-mono);
+      letter-spacing:.055em;
+      text-align:center;
+      text-overflow:ellipsis;
+      text-transform:uppercase;
+      white-space:nowrap;
+    }
+    .view { min-height:calc(100dvh - 57px); }
+    .surface {
+      width:min(1080px,calc(100% - 48px));
+      margin:0 auto;
+      padding:clamp(40px,7vh,80px) 0 72px;
+    }
+    .surface-head {
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:24px;
+      margin-bottom:32px;
+    }
+    .eyebrow {
+      display:block;
+      margin-bottom:6px;
+      color:var(--color-text-tertiary);
+      font:600 10px/16px var(--font-mono);
+      letter-spacing:.06em;
+      text-transform:uppercase;
+    }
+    h1,h2,h3,p { margin-top:0; }
+    h1 { margin-bottom:8px; font-size:clamp(25px,3vw,36px); line-height:1.15; letter-spacing:-.035em; }
+    h2 { margin-bottom:4px; font-size:18px; line-height:1.3; letter-spacing:-.015em; }
+    h3 { margin-bottom:0; font-size:13px; line-height:1.4; }
+    .lede { max-width:64ch; margin:0; color:var(--color-text-secondary); font-size:15px; }
+    .text-link {
+      display:inline-flex;
+      min-height:44px;
+      align-items:center;
+      gap:8px;
+      color:var(--color-text-secondary);
+      font-size:13px;
+      font-weight:600;
+      text-decoration:none;
+    }
+    .text-link::after { content:"→"; color:var(--color-text-tertiary); }
+    .text-link.back::before { content:"←"; color:var(--color-text-tertiary); }
+    .text-link.back::after { content:none; }
+    .text-link:focus-visible,.wordmark:focus-visible {
+      border-radius:var(--radius);
+      outline:2px solid var(--color-focus);
+      outline-offset:3px;
+    }
+
+    .dashboard {
+      display:grid;
+      gap:24px;
+    }
+    .topic-index {
+      border-block:1px solid var(--color-border-default);
+    }
+    .topic-index-head {
+      display:flex;
+      justify-content:space-between;
+      gap:16px;
+      padding:11px 0;
+      color:var(--color-text-tertiary);
+      font:600 10px/16px var(--font-mono);
+      letter-spacing:.05em;
+      text-transform:uppercase;
+    }
+    .topic-bands {
+      display:grid;
+      gap:20px;
+      padding:18px 0;
+      border-top:1px solid var(--color-border-subtle);
+    }
+    .topic-bands.mixed { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .topic-band { min-width:0; }
+    .topic-band-head {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      margin-bottom:8px;
+      color:var(--color-text-tertiary);
+      font:600 10px/16px var(--font-mono);
+      letter-spacing:.04em;
+      text-transform:uppercase;
+    }
+    .topic-band-head span:last-child { font-variant-numeric:tabular-nums; }
+    .topic-roster {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
+      gap:0 20px;
+      margin:0;
+      padding:0;
+      border-top:1px solid var(--color-border-subtle);
+      list-style:none;
+    }
+    .topic-reading {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto;
+      gap:12px;
+      align-items:center;
+      min-height:46px;
+      padding:7px 0;
+      border-bottom:1px solid var(--color-border-subtle);
+    }
+    .topic-reading.unmeasured {
+      grid-template-columns:10px minmax(0,1fr);
+      color:var(--color-text-secondary);
+    }
+    .topic-reading-name { font-size:13px; font-weight:560; line-height:1.35; }
+    .unknown-mark {
+      display:block;
+      width:8px;
+      height:8px;
+      border:1px solid var(--color-border-strong);
+      background:repeating-linear-gradient(135deg,transparent 0 2px,var(--color-border-subtle) 2px 3px);
+    }
+    .reading {
+      color:var(--color-text-secondary);
+      font:600 12px/1 var(--font-mono);
+      font-variant-numeric:tabular-nums;
+      text-align:right;
+    }
+
+    .recommendation {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto;
+      gap:32px;
+      align-items:end;
+      padding:30px 0;
+      border-block:1px solid var(--color-border-default);
+    }
+    .recommendation h2 { max-width:28ch; margin:0 0 7px; font-size:clamp(22px,3vw,30px); line-height:1.18; letter-spacing:-.03em; }
+    .recommendation p { max-width:60ch; margin:0; color:var(--color-text-secondary); }
+    .recommendation .button { min-width:156px; text-decoration:none; }
+
+    .evidence-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .evidence {
+      min-height:152px;
+      padding:16px;
+      border:1px solid var(--color-border-default);
+      border-radius:var(--panel-radius);
+      background:var(--color-background-raised);
+    }
+    .evidence-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .evidence-head strong { font-size:13px; }
+    .evidence-head span { color:var(--color-text-tertiary); font:500 10px/1 var(--font-mono); }
+    .trend {
+      display:block;
+      width:100%;
+      height:72px;
+      margin-bottom:8px;
+    }
+    .gridline { stroke:var(--color-gridline); stroke-width:1; vector-effect:non-scaling-stroke; }
+    .series { fill:none; stroke:var(--color-series-1); stroke-width:1.5; vector-effect:non-scaling-stroke; }
+    .series.regress { stroke:var(--color-series-4); stroke-dasharray:5 4; }
+    .point { fill:var(--color-background-raised); stroke:var(--color-series-1); stroke-width:1.5; vector-effect:non-scaling-stroke; }
+    .point.regress { stroke:var(--color-series-4); }
+    .trend-copy { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 16px; color:var(--color-text-secondary); font-size:12px; }
+    .trend-copy .delta { font:600 11px/1.5 var(--font-mono); font-variant-numeric:tabular-nums; }
+    .trend-copy .down::before { content:"↓ "; color:var(--color-negative-delta); }
+    .trend-copy .up::before { content:"↑ "; color:var(--color-series-1); }
+    .counted { margin:9px 0 0; color:var(--color-text-tertiary); font-size:11px; }
+    .pre-data {
+      min-height:72px;
+      display:grid;
+      place-items:center;
+      border-block:1px dashed var(--color-border-default);
+      color:var(--color-text-tertiary);
+      font-size:12px;
+      text-align:center;
+    }
+    .single-point { position:relative; min-height:72px; border-block:1px solid var(--color-gridline); }
+    .single-point::before {
+      content:"";
+      position:absolute;
+      top:50%;
+      left:42%;
+      width:6px;
+      height:6px;
+      border:1.5px solid var(--color-series-1);
+      border-radius:50%;
+      background:var(--color-background-raised);
+      transform:translate(-50%,-50%);
+    }
+    .queue-value { display:block; margin:18px 0 5px; font:650 30px/1 var(--font-mono); font-variant-numeric:tabular-nums; }
+    .queue-copy { color:var(--color-text-secondary); font-size:13px; }
+    .dimension-note { margin:12px 0 0; color:var(--color-text-tertiary); font-size:11px; }
+
+    .secondary-routes {
+      display:flex;
+      flex-wrap:wrap;
+      justify-content:space-between;
+      gap:8px 24px;
+      padding-top:4px;
+    }
+    .status-banner {
+      display:flex;
+      gap:12px;
+      align-items:flex-start;
+      padding:14px 0;
+      border-block:1px solid var(--color-border-default);
+    }
+    .status-mark {
+      flex:none;
+      display:grid;
+      width:18px;
+      height:18px;
+      place-items:center;
+      margin-top:2px;
+      border:1px solid var(--color-accent);
+      color:var(--color-accent);
+      font:700 10px/1 var(--font-mono);
+    }
+    .status-banner strong,.status-banner span { display:block; }
+    .status-banner span { margin-top:3px; color:var(--color-text-secondary); font-size:13px; }
+    .stale { opacity:.62; }
+    .motion-note {
+      margin:24px 0 0;
+      padding-top:10px;
+      border-top:1px solid var(--color-border-subtle);
+      color:var(--color-text-tertiary);
+      font:500 10px/1.5 var(--font-mono);
+    }
+
+    .map-layout { display:grid; gap:16px; }
+    .topic-group {
+      border:1px solid var(--color-border-default);
+      border-radius:var(--panel-radius);
+      background:var(--color-background-raised);
+    }
+    .topic-group header {
+      display:flex;
+      align-items:baseline;
+      justify-content:space-between;
+      gap:16px;
+      padding:13px 16px;
+      border-bottom:1px solid var(--color-border-default);
+    }
+    .topic-group header span { color:var(--color-text-tertiary); font:500 10px/1 var(--font-mono); font-variant-numeric:tabular-nums; }
+    .concept-list { margin:0; padding:0 16px; list-style:none; }
+    .concept {
+      display:grid;
+      grid-template-columns:minmax(180px,1.4fr) minmax(150px,1fr) 40px;
+      gap:16px;
+      align-items:center;
+      min-height:42px;
+      border-bottom:1px solid var(--color-border-subtle);
+    }
+    .concept:last-child { border-bottom:0; }
+    .concept-name { font-size:13px; }
+    .concept output { color:var(--color-text-secondary); font:600 11px/1 var(--font-mono); font-variant-numeric:tabular-nums; text-align:right; }
+    .track { display:block; height:8px; border-bottom:1px solid var(--color-gridline); background:var(--color-background-sunken); }
+    .track i { display:block; width:var(--value); height:100%; background:var(--color-series-1); }
+    .unknown-copy { color:var(--color-text-tertiary); font-size:11px; }
+    .concept.unmeasured output { color:var(--color-text-tertiary); }
+
+    .history-list { border-block:1px solid var(--color-border-default); }
+    .history-row {
+      display:grid;
+      grid-template-columns:minmax(0,1.4fr) minmax(130px,.8fr) 100px 86px 24px;
+      gap:16px;
+      align-items:center;
+      min-height:58px;
+      padding:8px 0;
+      border-bottom:1px solid var(--color-border-subtle);
+      color:var(--color-text-primary);
+      text-decoration:none;
+    }
+    .history-row:last-child { border-bottom:0; }
+    .history-row:focus-visible { border-radius:var(--radius); outline:2px solid var(--color-focus); outline-offset:2px; }
+    .history-topic strong,.history-topic span { display:block; }
+    .history-topic strong { font-size:13px; }
+    .history-topic span,.history-meta { color:var(--color-text-tertiary); font-size:11px; }
+    .history-score { font:650 12px/1 var(--font-mono); font-variant-numeric:tabular-nums; text-align:right; }
+    .history-score.excluded { color:var(--color-text-tertiary); font-family:var(--font-ui); font-weight:500; }
+    .row-arrow { color:var(--color-text-tertiary); font-size:18px; text-align:right; }
+    .empty-state {
+      display:grid;
+      min-height:46vh;
+      align-content:center;
+      justify-items:start;
+      border-block:1px dashed var(--color-border-default);
+    }
+    .empty-state h2 { font-size:22px; }
+    .empty-state p { max-width:52ch; color:var(--color-text-secondary); }
+
+    ::view-transition-old(root) { animation:state-out 120ms ease-in both; }
+    ::view-transition-new(root) { animation:state-in 180ms var(--ease) both; }
+    @keyframes state-out { to { opacity:0; transform:translateY(-4px); } }
+    @keyframes state-in { from { opacity:0; transform:translateY(6px); } }
+
+    @media (max-width:720px) {
+      .shell-header { gap:10px; min-height:52px; padding:0 16px; }
+      .state-caption { text-align:left; }
+      .theme-toggle { padding-inline:8px; }
+      .surface { width:calc(100% - 32px); padding:32px 0 56px; }
+      .surface-head { display:grid; gap:14px; margin-bottom:24px; }
+      .recommendation { grid-template-columns:1fr; gap:20px; align-items:start; }
+      .recommendation .button { width:100%; }
+      .topic-bands.mixed { grid-template-columns:1fr; }
+      .topic-roster { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 14px; }
+      .evidence-grid { grid-template-columns:1fr; }
+      .secondary-routes { display:grid; }
+      .concept {
+        grid-template-columns:minmax(0,1fr) 36px;
+        gap:8px 12px;
+        padding:9px 0;
+      }
+      .concept .track,.concept .unmeasured-track,.concept .unknown-copy { grid-column:1; }
+      .concept output { grid-column:2; grid-row:1 / span 2; }
+      .history-row { grid-template-columns:minmax(0,1fr) auto 20px; gap:8px 12px; padding:12px 0; }
+      .history-meta { grid-column:1; }
+      .history-row .marker { grid-column:2; grid-row:1; }
+      .history-score { grid-column:2; grid-row:2; }
+      .row-arrow { grid-column:3; grid-row:1 / span 2; }
+    }
+
+    @media (prefers-reduced-motion:reduce) {
+      ::view-transition-old(root),::view-transition-new(root) { animation:none; }
+    }
+  </style>
+</head>
+<body data-state="history">
+  <header class="shell-header">
+    <a class="wordmark" href="#day-one" data-go="day-one">Loop</a>
+    <span class="state-caption" id="state-caption">State I · Interview history — mixed classes</span>
+    <button class="button ghost theme-toggle" type="button" data-theme-toggle aria-pressed="false">Light</button>
+  </header>
+
+  <section class="view" data-state="day-one" data-caption="State A · Dashboard — day one" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head">
+        <div><span class="eyebrow">Today</span><h1>What to do now</h1><p class="lede">Loop has no interview evidence yet. Establish a baseline before it recommends a specific gap.</p></div>
+      </header>
+      <div class="dashboard">
+        <section class="topic-index" aria-labelledby="day-one-readiness">
+          <div class="topic-index-head"><span id="day-one-readiness">Topic readings</span><span>0 measured · 6 unmeasured</span></div>
+          <div class="topic-bands">
+            <section class="topic-band" aria-labelledby="day-one-unknown">
+              <div class="topic-band-head"><span id="day-one-unknown">Not yet measured</span><span>6 topics</span></div>
+              <ul class="topic-roster">
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">System design</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Frontend internals</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Backend &amp; REST APIs</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Node.js</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Postgres</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Behavioural</span></li>
+              </ul>
+            </section>
+          </div>
+        </section>
+        <section class="recommendation" aria-labelledby="day-one-action">
+          <div><span class="eyebrow">Do this now</span><h2 id="day-one-action">Establish your interview baseline</h2><p>Choose a topic, interviewer style and length, then enter the room directly.</p></div>
+          <a class="button primary" href="designs/start-interview.html">Start interview</a>
+        </section>
+        <div class="evidence-grid">
+          <section class="evidence"><div class="evidence-head"><strong>Interview trend</strong><span>Overall score</span></div><div class="pre-data">Trend appears after two measured sessions</div><p class="counted">0 measured sessions · practice and partial sessions are not counted</p></section>
+          <section class="evidence"><div class="evidence-head"><strong>Review queue</strong><span>Due now</span></div><output class="queue-value">0</output><span class="queue-copy">No concepts are due for review.</span></section>
+        </div>
+        <nav class="secondary-routes" aria-label="Dashboard detail"><a class="text-link" href="#map-mostly" data-go="map-mostly">View proficiency map</a><a class="text-link" href="#history-empty" data-go="history-empty">View interview history</a></nav>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="early" data-caption="State B · Dashboard — partly measured" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Today</span><h1>What to do now</h1><p class="lede">Two topics have usable evidence. The remaining readings stay explicitly unmeasured.</p></div></header>
+      <div class="dashboard">
+        <section class="topic-index" aria-labelledby="early-readiness">
+          <div class="topic-index-head"><span id="early-readiness">Topic readings</span><span>2 measured · 4 unmeasured</span></div>
+          <div class="topic-bands mixed">
+            <section class="topic-band" aria-labelledby="early-measured">
+              <div class="topic-band-head"><span id="early-measured">Measured</span><span>2 topics</span></div>
+              <ul class="topic-roster">
+                <li class="topic-reading"><span class="topic-reading-name">System design</span><span class="reading">6.2 / 10</span></li>
+                <li class="topic-reading"><span class="topic-reading-name">Backend &amp; REST APIs</span><span class="reading">5.8 / 10</span></li>
+              </ul>
+            </section>
+            <section class="topic-band" aria-labelledby="early-unknown">
+              <div class="topic-band-head"><span id="early-unknown">Not yet measured</span><span>4 topics</span></div>
+              <ul class="topic-roster">
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Frontend internals</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Node.js</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Postgres</span></li>
+                <li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Behavioural</span></li>
+              </ul>
+            </section>
+          </div>
+        </section>
+        <section class="recommendation" aria-labelledby="early-action">
+          <div><span class="eyebrow">Do this now</span><h2 id="early-action">Measure Frontend internals</h2><p>Add evidence for an unmeasured topic before narrowing to a specific drill.</p></div>
+          <a class="button primary" href="designs/start-interview.html">Start interview</a>
+        </section>
+        <div class="evidence-grid">
+          <section class="evidence"><div class="evidence-head"><strong>System design trend</strong><span>1 session</span></div><div class="single-point" role="img" aria-label="One measured System design session scored 6.2. A trend cannot be calculated yet."></div><p class="counted">1 measured session · 1 practice, not counted</p></section>
+          <section class="evidence"><div class="evidence-head"><strong>Backend &amp; REST APIs trend</strong><span>2 sessions</span></div><svg class="trend" viewBox="0 0 320 72" role="img" aria-label="Backend and REST APIs overall score increased from 5.4 to 5.8 across two measured sessions; the 0.4 movement is within evaluator variance."><path class="gridline" d="M1 60.5H319"/><path class="series" d="M8 44 312 35"/><circle class="point" cx="312" cy="35" r="3"/></svg><div class="trend-copy"><span class="delta up">0.4</span><span>Within evaluator variance</span></div><p class="counted">2 measured sessions · 1 partial, not counted</p></section>
+        </div>
+        <nav class="secondary-routes" aria-label="Dashboard detail"><a class="text-link" href="#map-mostly" data-go="map-mostly">View proficiency map</a><a class="text-link" href="#history" data-go="history">View interview history</a></nav>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="established" data-caption="State C · Dashboard — established" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Today</span><h1>What to do now</h1><p class="lede">Current evidence points to one concept. The recommendation changes when the evidence changes.</p></div></header>
+      <div class="dashboard">
+        <section class="topic-index" aria-labelledby="established-readiness">
+          <div class="topic-index-head"><span id="established-readiness">Topic readings</span><span>5 measured · 1 unmeasured</span></div>
+          <div class="topic-bands mixed">
+            <section class="topic-band" aria-labelledby="established-measured">
+              <div class="topic-band-head"><span id="established-measured">Measured</span><span>5 topics</span></div>
+              <ul class="topic-roster">
+                <li class="topic-reading"><span class="topic-reading-name">System design</span><span class="reading">6.4 / 10</span></li>
+                <li class="topic-reading"><span class="topic-reading-name">Frontend internals</span><span class="reading">7.1 / 10</span></li>
+                <li class="topic-reading"><span class="topic-reading-name">Backend &amp; REST APIs</span><span class="reading">6.8 / 10</span></li>
+                <li class="topic-reading"><span class="topic-reading-name">Node.js</span><span class="reading">6.6 / 10</span></li>
+                <li class="topic-reading"><span class="topic-reading-name">Postgres</span><span class="reading">7.3 / 10</span></li>
+              </ul>
+            </section>
+            <section class="topic-band" aria-labelledby="established-unknown">
+              <div class="topic-band-head"><span id="established-unknown">Not yet measured</span><span>1 topic</span></div>
+              <ul class="topic-roster"><li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Behavioural</span></li></ul>
+            </section>
+          </div>
+        </section>
+        <section class="recommendation" aria-labelledby="established-action">
+          <div><span class="eyebrow">Do this now</span><h2 id="established-action">Drill cache invalidation</h2><p>Your last two System design reports identified stale-read handling as the highest-magnitude gap.</p></div>
+          <button class="button primary" type="button" data-go="map-well">Open drill context</button>
+        </section>
+        <div class="evidence-grid">
+          <section class="evidence"><div class="evidence-head"><strong>System design trend</strong><span>7 sessions</span></div><svg class="trend" viewBox="0 0 320 72" role="img" aria-label="System design overall score increased from 5.6 to 6.4 across seven measured sessions, with intermediate scores 5.8, 5.9, 6.2, 6.1 and 6.3."><path class="gridline" d="M1 60.5H319"/><path class="series" d="M8 55 58 51 108 49 158 42 208 44 258 39 312 36"/><circle class="point" cx="312" cy="36" r="3"/></svg><div class="trend-copy"><span class="delta up">0.8</span><span>Across 7 sessions</span></div><p class="counted">7 measured sessions · 2 practice, not counted</p></section>
+          <section class="evidence"><div class="evidence-head"><strong>Review queue</strong><span>Due now</span></div><output class="queue-value">3</output><span class="queue-copy">Cache invalidation, idempotency and query planning.</span><p class="dimension-note">Overall scores combine correctness, depth, tradeoffs and communication.</p></section>
+        </div>
+        <nav class="secondary-routes" aria-label="Dashboard detail"><a class="text-link" href="#map-well" data-go="map-well">View proficiency map</a><a class="text-link" href="#history" data-go="history">View interview history</a></nav>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="regression" data-caption="State D · Dashboard — regression" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Today</span><h1>What to do now</h1><p class="lede">Direction is reported without alarm or reward. Both movements use the same visual weight.</p></div></header>
+      <div class="dashboard">
+        <section class="topic-index" aria-labelledby="regression-readiness">
+          <div class="topic-index-head"><span id="regression-readiness">Topic readings</span><span>6 measured</span></div>
+          <div class="topic-bands">
+            <section class="topic-band" aria-labelledby="regression-measured">
+              <div class="topic-band-head"><span id="regression-measured">Measured</span><span>6 topics</span></div>
+              <ul class="topic-roster">
+                <li class="topic-reading"><span class="topic-reading-name">System design</span><span class="reading">6.4 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Frontend internals</span><span class="reading">7.6 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Backend &amp; REST APIs</span><span class="reading">6.8 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Node.js</span><span class="reading">6.6 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Postgres</span><span class="reading">7.3 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Behavioural</span><span class="reading">6.9 / 10</span></li>
+              </ul>
+            </section>
+          </div>
+        </section>
+        <section class="recommendation" aria-labelledby="regression-action"><div><span class="eyebrow">Do this now</span><h2 id="regression-action">Review Node.js backpressure</h2><p>The latest measured sessions show a sustained decline in stream control and failure handling.</p></div><button class="button primary" type="button" data-go="map-well">Open review context</button></section>
+        <div class="evidence-grid">
+          <section class="evidence"><div class="evidence-head"><strong>Node.js trend</strong><span>7 sessions</span></div><svg class="trend" viewBox="0 0 320 72" role="img" aria-label="Node.js overall score declined from 7.4 to 6.6 across seven measured sessions."><path class="gridline" d="M1 60.5H319"/><path class="series regress" d="M8 18 58 21 108 20 158 28 208 32 258 38 312 44"/><path class="point regress" d="M308 40h8v8h-8z"/></svg><div class="trend-copy"><span class="delta down">0.8</span><span>Across 7 sessions</span></div><p class="counted">7 measured sessions · 1 practice, not counted</p></section>
+          <section class="evidence"><div class="evidence-head"><strong>Frontend internals trend</strong><span>8 sessions</span></div><svg class="trend" viewBox="0 0 320 72" role="img" aria-label="Frontend internals overall score increased from 6.5 to 7.6 across eight measured sessions."><path class="gridline" d="M1 60.5H319"/><path class="series" d="M8 50 50 47 92 49 134 41 176 38 218 35 260 29 312 22"/><circle class="point" cx="312" cy="22" r="3"/></svg><div class="trend-copy"><span class="delta up">1.1</span><span>Across 8 sessions</span></div><p class="counted">8 measured sessions · 2 partial, not counted</p></section>
+        </div>
+        <nav class="secondary-routes" aria-label="Dashboard detail"><a class="text-link" href="#map-well" data-go="map-well">View proficiency map</a><a class="text-link" href="#history" data-go="history">View interview history</a></nav>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="report-pending" data-caption="State E · Dashboard — report pending" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Today</span><h1>What to do now</h1><p class="lede">The completed interview is recorded. Its measurements do not appear until evaluation finishes.</p></div></header>
+      <div class="dashboard">
+        <div class="status-banner" role="status"><span class="status-mark" aria-hidden="true">··</span><div><strong>Your report is being prepared.</strong><span>The current topic readings and trends remain unchanged until the report is available.</span></div></div>
+        <section class="topic-index" aria-labelledby="pending-readiness"><div class="topic-index-head"><span id="pending-readiness">Current topic readings</span><span>Before pending report</span></div><div class="topic-bands mixed"><section class="topic-band" aria-labelledby="pending-measured"><div class="topic-band-head"><span id="pending-measured">Measured</span><span>5 topics</span></div><ul class="topic-roster"><li class="topic-reading"><span class="topic-reading-name">System design</span><span class="reading">6.4 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Frontend internals</span><span class="reading">7.1 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Backend &amp; REST APIs</span><span class="reading">6.8 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Node.js</span><span class="reading">6.6 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Postgres</span><span class="reading">7.3 / 10</span></li></ul></section><section class="topic-band" aria-labelledby="pending-unknown"><div class="topic-band-head"><span id="pending-unknown">Not yet measured</span><span>1 topic</span></div><ul class="topic-roster"><li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Behavioural</span></li></ul></section></div></section>
+        <section class="recommendation" aria-labelledby="pending-action"><div><span class="eyebrow">Do this now</span><h2 id="pending-action">Clear 3 due reviews</h2><p>The pending report does not block review work already supported by measured evidence.</p></div><button class="button primary" type="button" data-go="map-well">Review due concepts</button></section>
+        <nav class="secondary-routes" aria-label="Dashboard detail"><a class="text-link" href="#map-well" data-go="map-well">View proficiency map</a><a class="text-link" href="#history" data-go="history">View interview history</a></nav>
+        <p class="motion-note">Motion · When the report arrives, update affected readings and trend ink with a 180ms opacity transition; do not animate scores counting upward.</p>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="data-unavailable" data-caption="State F · Dashboard — data unavailable" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Today</span><h1>What to do now</h1><p class="lede">Previously available readings remain identifiable as stale while the current request is retried.</p></div></header>
+      <div class="dashboard">
+        <div class="banner" role="alert"><span class="banner-mark" aria-hidden="true">!</span><div><strong>Dashboard data is unavailable.</strong><span>Your saved interviews are unchanged. Retry to load the latest readings.</span></div></div>
+        <section class="topic-index stale" aria-labelledby="stale-readiness"><div class="topic-index-head"><span id="stale-readiness">Last available topic readings</span><span>Not current</span></div><div class="topic-bands mixed"><section class="topic-band" aria-labelledby="stale-measured"><div class="topic-band-head"><span id="stale-measured">Measured</span><span>5 topics</span></div><ul class="topic-roster"><li class="topic-reading"><span class="topic-reading-name">System design</span><span class="reading">6.4 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Frontend internals</span><span class="reading">7.1 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Backend &amp; REST APIs</span><span class="reading">6.8 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Node.js</span><span class="reading">6.6 / 10</span></li><li class="topic-reading"><span class="topic-reading-name">Postgres</span><span class="reading">7.3 / 10</span></li></ul></section><section class="topic-band" aria-labelledby="stale-unknown"><div class="topic-band-head"><span id="stale-unknown">Not yet measured</span><span>1 topic</span></div><ul class="topic-roster"><li class="topic-reading unmeasured"><span class="unknown-mark" aria-hidden="true"></span><span class="topic-reading-name">Behavioural</span></li></ul></section></div></section>
+        <section class="recommendation" aria-labelledby="retry-action"><div><span class="eyebrow">Next action</span><h2 id="retry-action">Reload the latest evidence</h2><p>No recommendation is made from data the dashboard cannot confirm as current.</p></div><button class="button primary" type="button" data-go="established">Retry</button></section>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="map-mostly" data-caption="State G · Proficiency map — mostly unmeasured" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Proficiency map</span><h1>6 of 61 concepts measured</h1><p class="lede">Unmeasured concepts are unknown, not zero. Measured rows remain visible without turning the rest of the map into a failure surface.</p></div><a class="text-link back" href="#day-one" data-go="day-one">Dashboard</a></header>
+      <div class="map-layout">
+        <section class="topic-group"><header><h2>System design</h2><span>1 / 12 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:61%"><span class="concept-name">Capacity estimation</span><span class="track"><i></i></span><output>6.1</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Requirements framing</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">API boundaries</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Data modelling</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Partitioning strategy</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Replication and consistency</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Cache invalidation</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Queue semantics</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Failure recovery</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Observability</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Security boundaries</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Cost tradeoffs</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Frontend internals</h2><span>1 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:64%"><span class="concept-name">Browser event loop</span><span class="track"><i></i></span><output>6.4</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Rendering pipeline</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">DOM and layout</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">JavaScript scheduling</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Hydration</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">State consistency</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Network performance</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Accessibility mechanics</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Browser storage</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Frontend observability</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Backend &amp; REST APIs</h2><span>1 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:58%"><span class="concept-name">Idempotency</span><span class="track"><i></i></span><output>5.8</output></li>
+          <li class="concept unmeasured"><span class="concept-name">HTTP semantics</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Resource modelling</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Pagination</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Authentication</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Authorisation</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Rate limiting</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Error contracts</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Versioning strategy</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Service boundaries</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Node.js</h2><span>1 / 9 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:60%"><span class="concept-name">Stream backpressure</span><span class="track"><i></i></span><output>6.0</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Event loop phases</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Async error handling</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Worker threads</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Process lifecycle</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Memory pressure</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Module boundaries</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Connection pooling</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Graceful shutdown</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Postgres</h2><span>1 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:66%"><span class="concept-name">Index selection</span><span class="track"><i></i></span><output>6.6</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Query planning</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Transaction isolation</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Lock contention</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Schema evolution</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Vacuum and bloat</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Replication</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Partitioning</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Connection management</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Backup and recovery</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Behavioural</h2><span>1 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:63%"><span class="concept-name">Conflict resolution</span><span class="track"><i></i></span><output>6.3</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Ownership</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Ambiguity</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Influence without authority</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Technical disagreement</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Failure reflection</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Stakeholder communication</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Prioritisation</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Mentoring</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+          <li class="concept unmeasured"><span class="concept-name">Decision follow-through</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+      </div>
+      <p class="motion-note">Motion · Enter from the dashboard with a 180ms opacity and 6px vertical settle. Topic sections remain in normal flow and do not stagger.</p>
+    </main>
+  </section>
+
+  <section class="view" data-state="map-well" data-caption="State H · Proficiency map — well measured" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Proficiency map</span><h1>52 of 61 concepts measured</h1><p class="lede">Magnitude is comparable within each topic. Remaining unknowns retain the same explicit treatment used on day one.</p></div><a class="text-link back" href="#established" data-go="established">Dashboard</a></header>
+      <div class="map-layout">
+        <section class="topic-group"><header><h2>System design</h2><span>10 / 12 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:74%"><span class="concept-name">Capacity estimation</span><span class="track"><i></i></span><output>7.4</output></li><li class="concept" style="--value:78%"><span class="concept-name">Requirements framing</span><span class="track"><i></i></span><output>7.8</output></li><li class="concept" style="--value:72%"><span class="concept-name">API boundaries</span><span class="track"><i></i></span><output>7.2</output></li><li class="concept" style="--value:69%"><span class="concept-name">Data modelling</span><span class="track"><i></i></span><output>6.9</output></li><li class="concept" style="--value:64%"><span class="concept-name">Partitioning strategy</span><span class="track"><i></i></span><output>6.4</output></li><li class="concept" style="--value:67%"><span class="concept-name">Replication and consistency</span><span class="track"><i></i></span><output>6.7</output></li><li class="concept" style="--value:48%"><span class="concept-name">Cache invalidation</span><span class="track"><i></i></span><output>4.8</output></li><li class="concept" style="--value:62%"><span class="concept-name">Queue semantics</span><span class="track"><i></i></span><output>6.2</output></li><li class="concept" style="--value:58%"><span class="concept-name">Failure recovery</span><span class="track"><i></i></span><output>5.8</output></li><li class="concept" style="--value:71%"><span class="concept-name">Observability</span><span class="track"><i></i></span><output>7.1</output></li><li class="concept unmeasured"><span class="concept-name">Security boundaries</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li><li class="concept unmeasured"><span class="concept-name">Cost tradeoffs</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Frontend internals</h2><span>9 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:82%"><span class="concept-name">Browser event loop</span><span class="track"><i></i></span><output>8.2</output></li><li class="concept" style="--value:76%"><span class="concept-name">Rendering pipeline</span><span class="track"><i></i></span><output>7.6</output></li><li class="concept" style="--value:73%"><span class="concept-name">DOM and layout</span><span class="track"><i></i></span><output>7.3</output></li><li class="concept" style="--value:79%"><span class="concept-name">JavaScript scheduling</span><span class="track"><i></i></span><output>7.9</output></li><li class="concept" style="--value:68%"><span class="concept-name">Hydration</span><span class="track"><i></i></span><output>6.8</output></li><li class="concept" style="--value:71%"><span class="concept-name">State consistency</span><span class="track"><i></i></span><output>7.1</output></li><li class="concept" style="--value:75%"><span class="concept-name">Network performance</span><span class="track"><i></i></span><output>7.5</output></li><li class="concept" style="--value:69%"><span class="concept-name">Accessibility mechanics</span><span class="track"><i></i></span><output>6.9</output></li><li class="concept" style="--value:72%"><span class="concept-name">Browser storage</span><span class="track"><i></i></span><output>7.2</output></li><li class="concept unmeasured"><span class="concept-name">Frontend observability</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Backend &amp; REST APIs</h2><span>9 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:72%"><span class="concept-name">HTTP semantics</span><span class="track"><i></i></span><output>7.2</output></li><li class="concept" style="--value:70%"><span class="concept-name">Resource modelling</span><span class="track"><i></i></span><output>7.0</output></li><li class="concept" style="--value:66%"><span class="concept-name">Pagination</span><span class="track"><i></i></span><output>6.6</output></li><li class="concept" style="--value:74%"><span class="concept-name">Authentication</span><span class="track"><i></i></span><output>7.4</output></li><li class="concept" style="--value:71%"><span class="concept-name">Authorisation</span><span class="track"><i></i></span><output>7.1</output></li><li class="concept" style="--value:68%"><span class="concept-name">Rate limiting</span><span class="track"><i></i></span><output>6.8</output></li><li class="concept" style="--value:63%"><span class="concept-name">Error contracts</span><span class="track"><i></i></span><output>6.3</output></li><li class="concept" style="--value:57%"><span class="concept-name">Idempotency</span><span class="track"><i></i></span><output>5.7</output></li><li class="concept" style="--value:65%"><span class="concept-name">Versioning strategy</span><span class="track"><i></i></span><output>6.5</output></li><li class="concept unmeasured"><span class="concept-name">Service boundaries</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Node.js</h2><span>8 / 9 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:76%"><span class="concept-name">Event loop phases</span><span class="track"><i></i></span><output>7.6</output></li><li class="concept" style="--value:68%"><span class="concept-name">Async error handling</span><span class="track"><i></i></span><output>6.8</output></li><li class="concept" style="--value:64%"><span class="concept-name">Worker threads</span><span class="track"><i></i></span><output>6.4</output></li><li class="concept" style="--value:70%"><span class="concept-name">Process lifecycle</span><span class="track"><i></i></span><output>7.0</output></li><li class="concept" style="--value:59%"><span class="concept-name">Stream backpressure</span><span class="track"><i></i></span><output>5.9</output></li><li class="concept" style="--value:62%"><span class="concept-name">Memory pressure</span><span class="track"><i></i></span><output>6.2</output></li><li class="concept" style="--value:73%"><span class="concept-name">Module boundaries</span><span class="track"><i></i></span><output>7.3</output></li><li class="concept" style="--value:67%"><span class="concept-name">Connection pooling</span><span class="track"><i></i></span><output>6.7</output></li><li class="concept unmeasured"><span class="concept-name">Graceful shutdown</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Postgres</h2><span>9 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:78%"><span class="concept-name">Index selection</span><span class="track"><i></i></span><output>7.8</output></li><li class="concept" style="--value:56%"><span class="concept-name">Query planning</span><span class="track"><i></i></span><output>5.6</output></li><li class="concept" style="--value:72%"><span class="concept-name">Transaction isolation</span><span class="track"><i></i></span><output>7.2</output></li><li class="concept" style="--value:65%"><span class="concept-name">Lock contention</span><span class="track"><i></i></span><output>6.5</output></li><li class="concept" style="--value:75%"><span class="concept-name">Schema evolution</span><span class="track"><i></i></span><output>7.5</output></li><li class="concept" style="--value:63%"><span class="concept-name">Vacuum and bloat</span><span class="track"><i></i></span><output>6.3</output></li><li class="concept" style="--value:69%"><span class="concept-name">Replication</span><span class="track"><i></i></span><output>6.9</output></li><li class="concept" style="--value:66%"><span class="concept-name">Partitioning</span><span class="track"><i></i></span><output>6.6</output></li><li class="concept" style="--value:74%"><span class="concept-name">Connection management</span><span class="track"><i></i></span><output>7.4</output></li><li class="concept unmeasured"><span class="concept-name">Backup and recovery</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+        <section class="topic-group"><header><h2>Behavioural</h2><span>7 / 10 measured</span></header><ul class="concept-list">
+          <li class="concept" style="--value:74%"><span class="concept-name">Ownership</span><span class="track"><i></i></span><output>7.4</output></li><li class="concept" style="--value:69%"><span class="concept-name">Ambiguity</span><span class="track"><i></i></span><output>6.9</output></li><li class="concept" style="--value:72%"><span class="concept-name">Influence without authority</span><span class="track"><i></i></span><output>7.2</output></li><li class="concept" style="--value:68%"><span class="concept-name">Technical disagreement</span><span class="track"><i></i></span><output>6.8</output></li><li class="concept" style="--value:71%"><span class="concept-name">Conflict resolution</span><span class="track"><i></i></span><output>7.1</output></li><li class="concept" style="--value:64%"><span class="concept-name">Failure reflection</span><span class="track"><i></i></span><output>6.4</output></li><li class="concept" style="--value:76%"><span class="concept-name">Stakeholder communication</span><span class="track"><i></i></span><output>7.6</output></li><li class="concept unmeasured"><span class="concept-name">Prioritisation</span><span class="unmeasured-track"><span class="sr-only">Not yet measured</span></span><output aria-label="Not yet measured">—</output></li><li class="concept unmeasured"><span class="concept-name">Mentoring</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li><li class="concept unmeasured"><span class="concept-name">Decision follow-through</span><span class="unknown-copy">Not yet measured</span><output aria-label="Not yet measured">—</output></li>
+        </ul></section>
+      </div>
+    </main>
+  </section>
+
+  <section class="view" data-state="history" data-caption="State I · Interview history — mixed classes">
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Interview history</span><h1>Measured and excluded sessions</h1><p class="lede">Normal, practice and partial interviews share one list. Inclusion is stated in both marker geometry and score text.</p></div><a class="text-link back" href="#established" data-go="established">Dashboard</a></header>
+      <div class="history-list" role="list">
+        <a class="history-row" href="#established" data-go="established" role="listitem"><div class="history-topic"><strong>System design</strong><span>Notification delivery</span></div><span class="history-meta">Today · 42 min</span><span class="marker normal">Normal</span><span class="history-score">6.4</span><span class="row-arrow">›</span></a>
+        <a class="history-row" href="#established" data-go="established" role="listitem"><div class="history-topic"><strong>Backend &amp; REST APIs</strong><span>Idempotent payments</span></div><span class="history-meta">Yesterday · 27 min</span><span class="marker practice">Practice</span><span class="history-score excluded">Excluded</span><span class="row-arrow">›</span></a>
+        <a class="history-row" href="#established" data-go="established" role="listitem"><div class="history-topic"><strong>Node.js</strong><span>Streaming file processing</span></div><span class="history-meta">12 Sep · 18 min</span><span class="marker partial">Partial</span><span class="history-score excluded">Excluded</span><span class="row-arrow">›</span></a>
+        <a class="history-row" href="#established" data-go="established" role="listitem"><div class="history-topic"><strong>Postgres</strong><span>High-write ledger</span></div><span class="history-meta">10 Sep · 36 min</span><span class="marker normal">Normal</span><span class="history-score">7.3</span><span class="row-arrow">›</span></a>
+        <a class="history-row" href="#established" data-go="established" role="listitem"><div class="history-topic"><strong>Frontend internals</strong><span>Collaborative editor</span></div><span class="history-meta">8 Sep · 39 min</span><span class="marker normal">Normal</span><span class="history-score">7.1</span><span class="row-arrow">›</span></a>
+      </div>
+      <p class="dimension-note">Scores use the evaluator’s four dimensions: correctness, depth, tradeoffs and communication. Practice and partial interviews remain recorded but do not enter the trend.</p>
+    </main>
+  </section>
+
+  <section class="view" data-state="history-empty" data-caption="State J · Interview history — empty" hidden>
+    <main class="surface" tabindex="-1">
+      <header class="surface-head"><div><span class="eyebrow">Interview history</span><h1>No interviews recorded</h1><p class="lede">History begins after a session is created. There is nothing to resume or summarise.</p></div><a class="text-link back" href="#day-one" data-go="day-one">Dashboard</a></header>
+      <section class="empty-state" aria-labelledby="history-empty-title"><h2 id="history-empty-title">The list is empty.</h2><p>Complete or end an interview and its recorded class will appear here.</p><a class="button primary" href="designs/start-interview.html">Start interview</a></section>
+    </main>
+  </section>
+
+  <script>
+    (() => {
+      const views = new Map([...document.querySelectorAll('.view[data-state]')].map(view => [view.dataset.state,view]));
+      const caption = document.querySelector('#state-caption');
+      const themeToggle = document.querySelector('[data-theme-toggle]');
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let current = 'history';
+
+      function writeUrl(state,replace) {
+        const url = new URL(location.href);
+        url.hash = state === 'day-one' ? '' : state;
+        try {
+          if (replace) history.replaceState({state},'',url);
+          else history.pushState({state},'',url);
+        } catch (_) {
+          location.hash = state === 'day-one' ? '' : state;
+        }
+      }
+
+      function commit(state,moveFocus) {
+        views.forEach((view,key) => { view.hidden = key !== state; });
+        const active = views.get(state);
+        document.body.dataset.state = state;
+        caption.textContent = active.dataset.caption;
+        current = state;
+        if (moveFocus) {
+          const target = active.querySelector('main');
+          if (target) requestAnimationFrame(() => target.focus({preventScroll:true}));
+        }
+      }
+
+      function show(requested,{historyEntry=true,replace=false,focus=true}={}) {
+        const state = views.has(requested) ? requested : 'day-one';
+        const change = () => commit(state,focus);
+        if (!reduceMotion.matches && document.startViewTransition && current !== state) document.startViewTransition(change);
+        else change();
+        if (historyEntry) writeUrl(state,replace);
+      }
+
+      function setTheme(theme,write=true) {
+        const light = theme === 'light';
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+        themeToggle.textContent = light ? 'Dark' : 'Light';
+        themeToggle.setAttribute('aria-pressed',String(light));
+        if (!write) return;
+        const url = new URL(location.href);
+        if (light) url.searchParams.set('theme','light');
+        else url.searchParams.delete('theme');
+        try { history.replaceState(history.state,'',url); } catch (_) {}
+      }
+
+      document.addEventListener('click',event => {
+        const trigger = event.target.closest('[data-go]');
+        if (trigger) {
+          event.preventDefault();
+          show(trigger.dataset.go);
+          return;
+        }
+        if (event.target.closest('[data-theme-toggle]')) setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+      });
+
+      addEventListener('popstate',() => show(location.hash.slice(1) || 'history',{historyEntry:false}));
+      setTheme(new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark',false);
+      show(location.hash.slice(1) || 'history',{historyEntry:false,replace:true,focus:false});
+    })();
+  </script>
+</body>
+</html>

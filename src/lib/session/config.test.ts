@@ -360,4 +360,3 @@ describe('baseline session config', () => {
     );
   });
 });
-

@@ -238,24 +238,29 @@ export function StartInterview({
   hasSessions = false,
   hasBaseline = true,
   activeTopics = [],
+  initialTopic,
 }: {
   hasSessions?: boolean;
   hasBaseline?: boolean;
   activeTopics?: string[];
+  initialTopic?: string;
 }) {
   const router = useRouter();
   const practiceCostId = useId();
   const alertRef = useRef<HTMLDivElement>(null);
 
   const matchedTopics = TOPIC_IDS.filter((t) => activeTopics.includes(t));
-  const availableTopics =
-    matchedTopics.length > 0 ? matchedTopics : TOPIC_IDS;
+  const availableTopics = matchedTopics.length > 0 ? matchedTopics : TOPIC_IDS;
 
-  const [topic, setTopic] = useState<string>(
-    availableTopics.includes('system-design')
-      ? 'system-design'
-      : availableTopics[0],
-  );
+  const resolvedInitialTopic =
+    initialTopic &&
+    (availableTopics as readonly string[]).includes(initialTopic)
+      ? initialTopic
+      : availableTopics.includes('system-design')
+        ? 'system-design'
+        : availableTopics[0];
+
+  const [topic, setTopic] = useState<string>(resolvedInitialTopic);
   const [selectedTopics, setSelectedTopics] = useState<string[]>(
     activeTopics.length > 0 ? activeTopics : [...TOPIC_IDS],
   );

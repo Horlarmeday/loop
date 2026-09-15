@@ -167,7 +167,8 @@ beforeEach(() => {
     tokensOut: data.tokensOut?.increment ?? 30,
     costUsd: data.costUsd?.increment ?? 0.000025,
     practice: false,
-    baseline: (lastCreatedSession as { baseline?: boolean } | null)?.baseline ?? false,
+    baseline:
+      (lastCreatedSession as { baseline?: boolean } | null)?.baseline ?? false,
     config: data.config ??
       lastCreatedSession?.config ?? {
         topic: 'system-design',
