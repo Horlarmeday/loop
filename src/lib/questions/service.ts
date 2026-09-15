@@ -209,6 +209,38 @@ export async function getAvailableQuestionForTopic(
 }
 
 /**
+ * Returns an unasked question across the candidate active topics.
+ * Tries topics in order, returning the question along with the matched topicId.
+ */
+export async function getAvailableQuestionForActiveTopics(
+  topicIds: string[],
+  opts: GetAvailableQuestionOptions,
+): Promise<{ question: Question; topicId: string }> {
+  if (topicIds.length === 0) {
+    throw new Error('Active topics cannot be empty');
+  }
+
+  for (const topicId of topicIds) {
+    if (opts.signal?.aborted) {
+      throw opts.signal.reason ?? new Error('Aborted');
+    }
+    try {
+      const question = await getAvailableQuestionForTopic(topicId, opts);
+      return { question, topicId };
+    } catch (err) {
+      if (opts.signal?.aborted) {
+        throw err;
+      }
+      continue;
+    }
+  }
+
+  throw new Error(
+    `No available questions could be found or generated for candidate topics: ${topicIds.join(', ')}`,
+  );
+}
+
+/**
  * Records that a user was served a question.
  * Exposure is recorded at the point a question is served to prevent recall inflation.
  */

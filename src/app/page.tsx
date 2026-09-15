@@ -10,10 +10,20 @@ export default async function DoorwayPage() {
   // ! An existence check, not a tally. A session count sits adjacent to the
   // ! performance information this screen must never show, so the number never
   // ! reaches the client — only whether there has ever been one.
-  const firstSession = await prisma.session.findFirst({
-    where: { userId: user.id },
-    select: { id: true },
-  });
+  const [firstSession, baselineSession] = await Promise.all([
+    prisma.session.findFirst({
+      where: { userId: user.id },
+      select: { id: true },
+    }),
+    prisma.session.findFirst({
+      where: {
+        userId: user.id,
+        baseline: true,
+        status: 'COMPLETED',
+      },
+      select: { id: true },
+    }),
+  ]);
 
   return (
     // ! data-theme sits here, as it does on the room. The doorway is the room's
@@ -32,7 +42,11 @@ export default async function DoorwayPage() {
       </header>
       <main className="grid min-h-0 items-center px-5 py-10 sm:px-12 lg:px-16">
         <div className="mx-auto w-full max-w-[760px]">
-          <StartInterview hasSessions={firstSession !== null} />
+          <StartInterview
+            hasSessions={firstSession !== null}
+            hasBaseline={baselineSession !== null}
+            activeTopics={user.activeTopics ?? []}
+          />
         </div>
       </main>
     </div>

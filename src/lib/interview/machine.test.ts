@@ -16,6 +16,7 @@ const mockConfig: SessionConfig = {
   length: 'quick',
   difficulty: 3,
   practice: false,
+  baseline: false,
   probeBudget: 2,
   turnCap: 6,
 };
@@ -451,6 +452,69 @@ describe('Interview State Machine (Pure Reducer)', () => {
 
       expect(rehydrated.phase).toBe('SCORING');
       expect(rehydrated.isCompleted).toBe(true);
+    });
+
+    it('preserves active baseline session across active topics after probe is answered', () => {
+      const qTopicA: SeedQuestion = {
+        id: 'q-topic-a',
+        topicId: 'system-design',
+        conceptId: 'cache-invalidation',
+        prompt: 'Prompt A',
+      };
+      const qTopicB: SeedQuestion = {
+        id: 'q-topic-b',
+        topicId: 'postgres',
+        conceptId: 'b-tree-indexes',
+        prompt: 'Prompt B',
+      };
+
+      const baselineConfig: SessionConfig = {
+        topic: 'baseline',
+        style: 'big tech',
+        length: 'quick',
+        difficulty: 3,
+        practice: false,
+        baseline: true,
+        activeTopics: ['system-design', 'postgres'],
+        probeBudget: 1,
+        turnCap: 16,
+      };
+
+      // Q1 asked, answered, probed, probe answered -> 4 turns
+      const messages = [
+        {
+          role: 'ASSISTANT' as const,
+          content: 'Opening question on topic A',
+          conceptId: qTopicA.conceptId,
+        },
+        {
+          role: 'USER' as const,
+          content: 'Answer to Q1',
+        },
+        {
+          role: 'ASSISTANT' as const,
+          content: 'Follow-up probe on topic A',
+          conceptId: qTopicA.conceptId,
+        },
+        {
+          role: 'USER' as const,
+          content: 'Answer to probe 1',
+        },
+      ];
+
+      const rehydrated = rehydrateInterviewState({
+        config: baselineConfig,
+        messages,
+        seedQuestions: [qTopicA, qTopicB],
+        sessionStatus: 'ACTIVE',
+      });
+
+      // Target count is 2 (2 active topics). 1 question completed, topic B remains unasked.
+      // The session must NOT be completed.
+      expect(rehydrated.isCompleted).toBe(false);
+      expect(rehydrated.phase).toBe('PROBING');
+      expect(rehydrated.turnCount).toBe(4);
+      expect(rehydrated.probesCount).toBe(1);
     });
   });
 

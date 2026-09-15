@@ -10,6 +10,7 @@ const config: SessionConfig = {
   practice: false,
   probeBudget: 1,
   turnCap: 8,
+  baseline: false,
 };
 
 const session = {

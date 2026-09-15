@@ -32,6 +32,7 @@ vi.mock('./generate', () => ({
 const {
   getAvailableQuestionForConcept,
   getAvailableQuestionForTopic,
+  getAvailableQuestionForActiveTopics,
   recordQuestionExposure,
   isSessionApproved,
 } = await import('./service');
@@ -302,6 +303,68 @@ describe('Question Service (Tier-1)', () => {
 
       const result = await isSessionApproved(['q-1', 'q-missing']);
       expect(result).toBe(false);
+    });
+  });
+
+  describe('getAvailableQuestionForActiveTopics', () => {
+    it('throws when topicIds is empty', async () => {
+      await expect(
+        getAvailableQuestionForActiveTopics([], { userId: 'user-1' }),
+      ).rejects.toThrow('Active topics cannot be empty');
+    });
+
+    it('returns question from first matching topic with questions', async () => {
+      getConceptsByTopicMock.mockImplementation(async (topicId: string) => {
+        if (topicId === 'system-design') {
+          return [{ id: 'cache-inv', topicId: 'system-design' }];
+        }
+        return [];
+      });
+
+      findManyMock.mockResolvedValueOnce([
+        {
+          id: 'q-sys-1',
+          conceptId: 'cache-inv',
+          kind: 'INTERVIEW',
+          prompt: 'System design question',
+          modelAnswer: 'Answer',
+          approved: true,
+        },
+      ]);
+
+      const result = await getAvailableQuestionForActiveTopics(
+        ['system-design', 'postgres'],
+        { userId: 'user-1' },
+      );
+
+      expect(result.topicId).toBe('system-design');
+      expect(result.question.id).toBe('q-sys-1');
+    });
+
+    it('propagates abort signal immediately without attempting subsequent topics', async () => {
+      const controller = new AbortController();
+      controller.abort(new Error('Operation aborted'));
+
+      await expect(
+        getAvailableQuestionForActiveTopics(['system-design', 'postgres'], {
+          userId: 'user-1',
+          signal: controller.signal,
+        }),
+      ).rejects.toThrow('Operation aborted');
+
+      expect(getConceptsByTopicMock).not.toHaveBeenCalled();
+    });
+
+    it('throws descriptive error when all candidate topics fail', async () => {
+      getConceptsByTopicMock.mockResolvedValue([]); // returns no concepts -> causes error
+
+      await expect(
+        getAvailableQuestionForActiveTopics(['topic-a', 'topic-b'], {
+          userId: 'user-1',
+        }),
+      ).rejects.toThrow(
+        'No available questions could be found or generated for candidate topics: topic-a, topic-b',
+      );
     });
   });
 });

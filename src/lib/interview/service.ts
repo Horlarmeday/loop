@@ -28,6 +28,7 @@ import {
   type SeedQuestion,
 } from './questions';
 import {
+  getAvailableQuestionForActiveTopics,
   getAvailableQuestionForTopic,
   recordQuestionExposure,
 } from '@/lib/questions';
@@ -44,6 +45,7 @@ export interface CreateInterviewSessionResult {
     tokensOut: number;
     costUsd: number;
     practice: boolean;
+    baseline: boolean;
     config: SessionConfig;
     state?: InterviewState | null;
   };
@@ -70,6 +72,7 @@ export interface AdvanceInterviewSessionResult {
     tokensOut: number;
     costUsd: number;
     practice: boolean;
+    baseline: boolean;
     config: SessionConfig;
     state: InterviewState;
   };
@@ -111,12 +114,27 @@ export async function createInterviewSession(opts: {
     ? AbortSignal.any([opts.signal, timeout])
     : timeout;
 
-  const dbQuestion = await getAvailableQuestionForTopic(config.topic, {
-    userId: opts.userId,
-    kind: 'INTERVIEW',
-    signal,
-  });
-  const question = toInterviewQuestion(dbQuestion, config.topic);
+  let question: SeedQuestion;
+  if (
+    config.baseline &&
+    config.activeTopics &&
+    config.activeTopics.length > 0
+  ) {
+    const { question: dbQ, topicId: resolvedTopic } =
+      await getAvailableQuestionForActiveTopics(config.activeTopics, {
+        userId: opts.userId,
+        kind: 'INTERVIEW',
+        signal,
+      });
+    question = toInterviewQuestion(dbQ, resolvedTopic);
+  } else {
+    const dbQuestion = await getAvailableQuestionForTopic(config.topic, {
+      userId: opts.userId,
+      kind: 'INTERVIEW',
+      signal,
+    });
+    question = toInterviewQuestion(dbQuestion, config.topic);
+  }
 
   const initialState = initInterviewState({
     config,
@@ -131,6 +149,7 @@ export async function createInterviewSession(opts: {
       config: config as object,
       state: initialState as object,
       practice: config.practice,
+      baseline: config.baseline,
       tokensIn: 0,
       tokensOut: 0,
       costUsd: 0,
@@ -390,20 +409,64 @@ export async function advanceInterviewSession(opts: {
     : timeout;
 
   if (!isProbeTurn) {
-    // Probe budget exhausted: try to pick next unasked question for this topic
     let nextQ: SeedQuestion | null = null;
-    const dbNextQ = await getAvailableQuestionForTopic(config.topic, {
-      userId: opts.userId,
-      kind: 'INTERVIEW',
-      excludeQuestionIds: state.askedQuestionIds,
-      signal,
-    });
-    if (dbNextQ) {
-      nextQ = toInterviewQuestion(dbNextQ, config.topic);
+    if (
+      config.baseline &&
+      config.activeTopics &&
+      config.activeTopics.length > 0
+    ) {
+      const targetCount =
+        config.activeTopics.length <= 1
+          ? 2
+          : Math.min(config.activeTopics.length, 4);
+
+      if (state.questionIndex + 1 >= targetCount) {
+        nextQ = null;
+      } else {
+        const askedQuestions = await prisma.question.findMany({
+          where: { id: { in: state.askedQuestionIds } },
+          include: { concept: { select: { topicId: true } } },
+        });
+        const askedTopicIds = new Set(
+          askedQuestions.map((q) => q.concept.topicId),
+        );
+
+        const unaskedTopics = config.activeTopics.filter(
+          (t) => !askedTopicIds.has(t),
+        );
+        const candidateTopics =
+          unaskedTopics.length > 0 ? unaskedTopics : config.activeTopics;
+
+        const { question: dbNextQ, topicId: resolvedTopic } =
+          await getAvailableQuestionForActiveTopics(candidateTopics, {
+            userId: opts.userId,
+            kind: 'INTERVIEW',
+            excludeQuestionIds: state.askedQuestionIds,
+            signal,
+          });
+        if (dbNextQ) {
+          nextQ = toInterviewQuestion(dbNextQ, resolvedTopic);
+        }
+      }
+    } else {
+      // Probe budget exhausted: try to pick next unasked question for this topic
+      const dbNextQ = await getAvailableQuestionForTopic(config.topic, {
+        userId: opts.userId,
+        kind: 'INTERVIEW',
+        excludeQuestionIds: state.askedQuestionIds,
+        signal,
+      });
+      if (dbNextQ) {
+        nextQ = toInterviewQuestion(dbNextQ, config.topic);
+      }
     }
+
     if (!nextQ) {
-      // Questions exhausted -> finish gracefully
-      state = next(state, { type: 'FINISH', reason: 'QUESTIONS_EXHAUSTED' });
+      // Questions exhausted or target count reached -> finish gracefully
+      state = next(state, {
+        type: 'FINISH',
+        reason: config.baseline ? 'TURN_CAP_REACHED' : 'QUESTIONS_EXHAUSTED',
+      });
 
       const [userMsg, updatedSession] = await prisma.$transaction([
         prisma.message.create({

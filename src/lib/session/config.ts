@@ -25,25 +25,68 @@ export class SessionConfigError extends Error {
   }
 }
 
+export const ALL_CONFIG_TOPIC_IDS = [...SEED_TOPIC_IDS, 'baseline'] as const;
+
 /**
  * User-facing input schema.
- * Users select topic, style, and length.
+ * Users select topic, style, and length for standard sessions,
+ * or baseline with activeTopics for baseline measurement.
  * Difficulty is system-owned ([[adr-0009]]) and strictly disallowed in user input.
  */
 export const sessionConfigInputSchema = z
   .object({
-    topic: z.enum(SEED_TOPIC_IDS, {
-      message: `Topic must be one of: ${SEED_TOPIC_IDS.join(', ')}`,
-    }),
-    style: z.enum(SESSION_STYLES, {
-      message: "Style must be 'startup', 'big tech', or 'tough'",
-    }),
-    length: z.enum(SESSION_LENGTHS, {
-      message: "Length must be 'quick', 'standard', or 'deep'",
-    }),
+    topic: z
+      .enum(ALL_CONFIG_TOPIC_IDS, {
+        message: `Topic must be one of: ${SEED_TOPIC_IDS.join(', ')}`,
+      })
+      .optional(),
+    activeTopics: z.array(z.enum(SEED_TOPIC_IDS)).optional(),
+    style: z.enum(SESSION_STYLES).optional(),
+    length: z.enum(SESSION_LENGTHS).optional(),
     practice: z.boolean().default(false),
+    baseline: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.baseline) {
+      if (data.practice) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Baseline interview cannot be a practice session',
+          path: ['practice'],
+        });
+      }
+      if (!data.activeTopics || data.activeTopics.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Baseline interview requires at least one active topic',
+          path: ['activeTopics'],
+        });
+      }
+    } else {
+      if (!data.topic || data.topic === 'baseline') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Topic must be one of: ${SEED_TOPIC_IDS.join(', ')}`,
+          path: ['topic'],
+        });
+      }
+      if (!data.style) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Style must be 'startup', 'big tech', or 'tough'",
+          path: ['style'],
+        });
+      }
+      if (!data.length) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Length must be 'quick', 'standard', or 'deep'",
+          path: ['length'],
+        });
+      }
+    }
+  });
 
 // ! Derived, not hand-written: a parallel interface drifted the moment `practice`
 // ! was added to the schema, leaving the declared input type contradicting what
@@ -69,7 +112,8 @@ export const DEFAULT_LIMITS_BY_LENGTH: Record<
  */
 export const sessionConfigSchema = z
   .object({
-    topic: z.enum(SEED_TOPIC_IDS),
+    topic: z.enum(ALL_CONFIG_TOPIC_IDS),
+    activeTopics: z.array(z.enum(SEED_TOPIC_IDS)).optional(),
     style: z.enum(SESSION_STYLES),
     length: z.enum(SESSION_LENGTHS),
     difficulty: z.number().int().min(1).max(5).default(DEFAULT_DIFFICULTY),
@@ -77,13 +121,39 @@ export const sessionConfigSchema = z
     // ! Readiness Verdict exclusion ([[adr-0009]]). Defaulting a missing value to
     // ! false would let a practice row silently read as a scored one.
     practice: z.boolean(),
+    baseline: z.boolean().default(false),
     probeBudget: z.number().int().min(0).optional(),
     turnCap: z.number().int().min(1).optional(),
   })
+  .superRefine((data, ctx) => {
+    if (data.baseline) {
+      if (!data.activeTopics || data.activeTopics.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Baseline session requires at least one active topic',
+          path: ['activeTopics'],
+        });
+      }
+    }
+  })
   .transform((data) => {
+    if (data.baseline) {
+      return {
+        ...data,
+        topic: 'baseline',
+        style: 'big tech' as const,
+        length: 'quick' as const,
+        difficulty: DEFAULT_DIFFICULTY,
+        practice: false,
+        baseline: true,
+        probeBudget: data.probeBudget ?? 1,
+        turnCap: data.turnCap ?? 16,
+      };
+    }
     const limits = DEFAULT_LIMITS_BY_LENGTH[data.length];
     return {
       ...data,
+      baseline: false,
       probeBudget: data.probeBudget ?? limits.probeBudget,
       turnCap: data.turnCap ?? limits.turnCap,
     };
@@ -95,12 +165,28 @@ export const sessionConfigSchema = z
  */
 export function createSessionConfig(input: unknown): SessionConfig {
   const parsedInput = sessionConfigInputSchema.parse(input);
-  const limits = DEFAULT_LIMITS_BY_LENGTH[parsedInput.length];
+  if (parsedInput.baseline) {
+    return sessionConfigSchema.parse({
+      ...parsedInput,
+      topic: 'baseline',
+      style: 'big tech',
+      length: 'quick',
+      difficulty: DEFAULT_DIFFICULTY,
+      practice: false,
+      baseline: true,
+      activeTopics: parsedInput.activeTopics,
+      probeBudget: 1,
+      turnCap: 16,
+    });
+  }
+
+  const limits = DEFAULT_LIMITS_BY_LENGTH[parsedInput.length!];
   return sessionConfigSchema.parse({
     ...parsedInput,
     difficulty: parsedInput.practice ? PRACTICE_DIFFICULTY : DEFAULT_DIFFICULTY,
     probeBudget: limits.probeBudget,
     turnCap: limits.turnCap,
+    baseline: false,
   });
 }
 

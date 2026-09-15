@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StartInterview } from './start-interview';
@@ -270,5 +270,140 @@ describe('StartInterview', () => {
     render(<StartInterview hasSessions />);
 
     expect(screen.queryByText('No interviews yet.')).not.toBeInTheDocument();
+  });
+
+  describe('Baseline onboarding state', () => {
+    it('renders onboarding doorway when hasBaseline is false', () => {
+      render(<StartInterview hasSessions={false} hasBaseline={false} />);
+
+      expect(
+        screen.getByRole('heading', {
+          name: 'Establish your first interview baseline.',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('group', { name: 'Active topics' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Start baseline interview' }),
+      ).toBeInTheDocument();
+
+      // Style, length, and practice mode should not be presented during baseline onboarding
+      expect(
+        screen.queryByRole('group', { name: 'Style' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('group', { name: 'Length' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('checkbox', { name: /Practice/i }),
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByRole('checkbox')).toHaveLength(6);
+
+      expectNothingForbidden();
+    });
+
+    it('submits active topics and starts baseline session', async () => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) })
+        .mockResolvedValueOnce(created('baseline-session-1'));
+
+      render(
+        <StartInterview
+          hasSessions={false}
+          hasBaseline={false}
+          activeTopics={['system-design', 'postgres']}
+        />,
+      );
+
+      const submitButton = screen.getByRole('button', {
+        name: 'Start baseline interview',
+      });
+      await userEvent.click(submitButton);
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+      // 1. PUT /api/user/topics
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/user/topics');
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+        activeTopics: ['system-design', 'postgres'],
+      });
+
+      // 2. POST /api/sessions
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/sessions');
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+        baseline: true,
+        activeTopics: ['system-design', 'postgres'],
+      });
+
+      expect(push).toHaveBeenCalledWith('/interview/baseline-session-1');
+    });
+
+    it('disables submit if all topics are unchecked in baseline mode', async () => {
+      render(
+        <StartInterview
+          hasSessions={false}
+          hasBaseline={false}
+          activeTopics={['system-design']}
+        />,
+      );
+
+      const sysDesignCheckbox = screen.getByRole('checkbox', {
+        name: /System design/,
+      });
+      expect(sysDesignCheckbox).toBeChecked();
+
+      await userEvent.click(sysDesignCheckbox);
+      expect(sysDesignCheckbox).not.toBeChecked();
+
+      const submitButton = screen.getByRole('button', {
+        name: 'Start baseline interview',
+      });
+      expect(submitButton).toBeDisabled();
+      expect(
+        screen.getByText('Select at least one topic to establish your baseline.'),
+      ).toBeInTheDocument();
+    });
+
+    it('scopes standard doorway topic choices to user activeTopics when hasBaseline is true', () => {
+      render(
+        <StartInterview
+          hasSessions={true}
+          hasBaseline={true}
+          activeTopics={['system-design', 'postgres']}
+        />,
+      );
+
+      expect(
+        screen.getByRole('heading', { name: 'Start an interview.' }),
+      ).toBeInTheDocument();
+
+      const radioButtons = screen.getAllByRole('radio');
+      const topicRadioNames = radioButtons.map((r) => r.getAttribute('value'));
+
+      // Topic radios should only include active topics
+      expect(topicRadioNames).toContain('system-design');
+      expect(topicRadioNames).toContain('postgres');
+      expect(topicRadioNames).not.toContain('behavioral');
+      expect(topicRadioNames).not.toContain('frontend-internals');
+    });
+
+    it('falls back to TOPIC_IDS when activeTopics has no valid matching topics', () => {
+      render(
+        <StartInterview
+          hasSessions={true}
+          hasBaseline={true}
+          activeTopics={['non-existent-topic']}
+        />,
+      );
+
+      const topicGroup = screen.getByRole('group', { name: 'Topic' });
+      const radioButtons = within(topicGroup).getAllByRole('radio');
+      expect(radioButtons).toHaveLength(6);
+      const selectedRadio = within(topicGroup).getByRole('radio', {
+        checked: true,
+      });
+      expect(selectedRadio).toHaveAttribute('value', 'system-design');
+    });
   });
 });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanguageModel } from '@/lib/model/types';
+import { SessionConfigError } from '@/lib/session/config';
 
 const sessionFindUniqueMock = vi.fn();
 const sessionUpdateMock = vi.fn();
@@ -605,6 +606,185 @@ describe('Evaluator Service (Tier-1)', () => {
           }),
         }),
       );
+    });
+
+    it('evaluates baseline session across active topics and activates neutral concepts', async () => {
+      const baselineConceptsSys = [
+        {
+          id: 'c-sys-1',
+          title: 'Cache Invalidation',
+          summary: 'TTL and write-through',
+        },
+      ];
+      const baselineConceptsFe = [
+        {
+          id: 'c-fe-1',
+          title: 'Virtual DOM Diffing',
+          summary: 'Reconciliation',
+        },
+        {
+          id: 'c-fe-2',
+          title: 'Event Loop in Browser',
+          summary: 'Microtasks and Macrotasks',
+        },
+      ];
+
+      getConceptsByTopicMock.mockImplementation(async (topicId: string) => {
+        if (topicId === 'system-design') return baselineConceptsSys;
+        if (topicId === 'frontend-internals') return baselineConceptsFe;
+        return [];
+      });
+
+      const baselineSession = {
+        ...mockSession,
+        baseline: true,
+        config: {
+          ...mockSession.config,
+          baseline: true,
+          activeTopics: ['system-design', 'frontend-internals'],
+        },
+        messages: [
+          {
+            id: 'm1',
+            role: 'ASSISTANT',
+            content: 'Explain cache invalidation.',
+            conceptId: 'c-sys-1',
+          },
+          {
+            id: 'm2',
+            role: 'USER',
+            content: 'Write-through with Redis is effective.',
+            conceptId: 'c-sys-1',
+          },
+          {
+            id: 'm3',
+            role: 'ASSISTANT',
+            content: 'How does virtual DOM diffing work?',
+            conceptId: 'c-fe-1',
+          },
+          {
+            id: 'm4',
+            role: 'USER',
+            content: 'It compares fiber nodes and patches the real DOM.',
+            conceptId: 'c-fe-1',
+          },
+        ],
+        state: {
+          phase: 'SCORING' as const,
+          config: {
+            ...mockSession.config,
+            baseline: true,
+            activeTopics: ['system-design', 'frontend-internals'],
+          },
+          currentQuestion: {
+            id: 'q2',
+            topicId: 'frontend-internals',
+            conceptId: 'c-fe-1',
+            prompt: 'How does virtual DOM diffing work?',
+            focalPoints: [],
+          },
+          questionIndex: 1,
+          probesCount: 0,
+          turnCount: 4,
+          askedQuestionIds: ['q1', 'q2'],
+          isCompleted: true,
+          completionReason: 'TURN_CAP_REACHED',
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce(baselineSession);
+      questionFindManyMock.mockResolvedValueOnce([
+        { id: 'q1', conceptId: 'c-sys-1', approved: true },
+        { id: 'q2', conceptId: 'c-fe-1', approved: true },
+      ]);
+
+      // Report provides strength for c-sys-1, but is neutral on c-fe-1
+      const reportJson = JSON.stringify({
+        dimensions: {
+          correctness: 8,
+          depth: 7,
+          tradeoffs: 8,
+          communication: 8,
+        },
+        strengths: [
+          {
+            conceptId: 'c-sys-1',
+            note: 'Good understanding of caching.',
+          },
+        ],
+        gaps: [],
+        modelAnswer: 'Senior model answer covering both topics.',
+        overall: 8,
+      });
+
+      const model = createMockModel([{ text: reportJson }]);
+
+      await evaluateSession({
+        sessionId: 'sess-123',
+        modelOverride: model,
+      });
+
+      // Concepts from both active topics were loaded
+      expect(getConceptsByTopicMock).toHaveBeenCalledWith('system-design');
+      expect(getConceptsByTopicMock).toHaveBeenCalledWith('frontend-internals');
+
+      // c-sys-1 has strength: 50 -> 60
+      expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId_conceptId: { userId: 'user-456', conceptId: 'c-sys-1' },
+          },
+          create: expect.objectContaining({
+            conceptId: 'c-sys-1',
+            score: 60,
+            assessed: true,
+          }),
+        }),
+      );
+
+      // c-fe-1 was asked and neutral: activated at 50.0 with assessed: true
+      expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId_conceptId: { userId: 'user-456', conceptId: 'c-fe-1' },
+          },
+          create: expect.objectContaining({
+            conceptId: 'c-fe-1',
+            score: 50,
+            assessed: true,
+          }),
+        }),
+      );
+
+      // c-fe-2 was never asked: must NOT be upserted (remains unassessed)
+      expect(userConceptProficiencyUpsertMock).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId_conceptId: { userId: 'user-456', conceptId: 'c-fe-2' },
+          },
+        }),
+      );
+    });
+
+    it('throws SessionConfigError when baseline session lacks activeTopics', async () => {
+      const invalidBaselineSession = {
+        ...mockSession,
+        baseline: true,
+        config: {
+          ...mockSession.config,
+          baseline: false,
+          activeTopics: undefined,
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce(invalidBaselineSession);
+
+      await expect(
+        evaluateSession({
+          sessionId: 'sess-123',
+          modelOverride: createMockModel([{ text: validReportJson }]),
+        }),
+      ).rejects.toThrow(SessionConfigError);
     });
   });
 });

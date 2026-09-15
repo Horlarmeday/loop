@@ -9,7 +9,11 @@ import type { ChatMessage, LanguageModel } from '@/lib/model/types';
 import { parseInterviewState } from '@/lib/interview/machine';
 import { buildProficiencyUpserts } from '@/lib/proficiency';
 import { isSessionApproved } from '@/lib/questions';
-import { parseSessionConfig, SessionError } from '@/lib/session';
+import {
+  parseSessionConfig,
+  SessionConfigError,
+  SessionError,
+} from '@/lib/session';
 import { assembleEvaluatorPrompt, assembleRetryMessage } from './prompt';
 import {
   createReportSchema,
@@ -88,9 +92,31 @@ export async function evaluateSession(
   }
 
   const config = parseSessionConfig(session.config);
-  const concepts = await getConceptsByTopic(config.topic);
+  const isBaseline = Boolean(session.baseline || config.baseline);
+  if (isBaseline && (!config.activeTopics || config.activeTopics.length === 0)) {
+    throw new SessionConfigError(
+      `Baseline session "${session.id}" lacks activeTopics configuration`,
+      { code: 'STALE_CONFIG' },
+    );
+  }
+  const topicsToLoad = isBaseline ? config.activeTopics! : [config.topic];
+
+  const topicConceptLists = await Promise.all(
+    topicsToLoad.map((t) => getConceptsByTopic(t)),
+  );
+  const seenConcepts = new Set<string>();
+  const concepts: (typeof topicConceptLists)[number] = [];
+  for (const c of topicConceptLists.flat()) {
+    if (!seenConcepts.has(c.id)) {
+      seenConcepts.add(c.id);
+      concepts.push(c);
+    }
+  }
+
   if (concepts.length === 0) {
-    throw new Error(`No curriculum concepts found for topic "${config.topic}"`);
+    throw new Error(
+      `No curriculum concepts found for topic(s) "${topicsToLoad.join(', ')}"`,
+    );
   }
 
   const conceptIds = concepts.map((c) => c.id);
@@ -224,10 +250,34 @@ export async function evaluateSession(
     ? await isSessionApproved(parsedState.askedQuestionIds, prisma)
     : true;
 
+  let baselineConceptIds: string[] | undefined;
+  if (isBaseline) {
+    const messageConceptIds = session.messages
+      .map((m) => m.conceptId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+    let questionConceptIds: string[] = [];
+    if (
+      parsedState?.askedQuestionIds &&
+      parsedState.askedQuestionIds.length > 0
+    ) {
+      const askedQuestions = await prisma.question.findMany({
+        where: { id: { in: parsedState.askedQuestionIds } },
+        select: { conceptId: true },
+      });
+      questionConceptIds = askedQuestions.map((q) => q.conceptId);
+    }
+
+    baselineConceptIds = Array.from(
+      new Set([...messageConceptIds, ...questionConceptIds]),
+    );
+  }
+
   const proficiencyUpsertPromises = await buildProficiencyUpserts(prisma, {
     userId: session.userId,
     report: sanitizedResult.report,
     isApproved,
+    baselineConceptIds,
   });
 
   try {

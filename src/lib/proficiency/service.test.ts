@@ -347,5 +347,78 @@ describe('Proficiency Service (Tier-1)', () => {
         }),
       );
     });
+
+    it('seeds neutral baseline concepts with assessed: true and score: 50.0', async () => {
+      const report: ReportData = {
+        overall: 8,
+        dimensions: {
+          correctness: 8,
+          depth: 8,
+          tradeoffs: 8,
+          communication: 8,
+        },
+        strengths: [{ conceptId: 'c1', note: 'Strong answer' }],
+        gaps: [],
+        modelAnswer: 'ans',
+      };
+
+      // c1 has strength, c2 is neutral baseline concept, c3 was not asked
+      userConceptProficiencyFindManyMock.mockResolvedValue([]);
+      userConceptProficiencyUpsertMock.mockImplementation(
+        (args: { create: unknown }) => args.create,
+      );
+
+      const mockTx = {
+        userConceptProficiency: {
+          findMany: userConceptProficiencyFindManyMock,
+          upsert: userConceptProficiencyUpsertMock,
+        },
+      };
+
+      const ops = await buildProficiencyUpserts(mockTx as unknown as DbClient, {
+        userId: 'user-1',
+        report,
+        baselineConceptIds: ['c1', 'c2'],
+      });
+
+      expect(ops).toHaveLength(2);
+
+      // c1: strength raises from baseline 50 -> 60
+      expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_conceptId: { userId: 'user-1', conceptId: 'c1' } },
+          create: expect.objectContaining({
+            userId: 'user-1',
+            conceptId: 'c1',
+            score: 60,
+            assessed: true,
+          }),
+        }),
+      );
+
+      // c2: neutral seeds at baseline score 50.0 and assessed: true
+      expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_conceptId: { userId: 'user-1', conceptId: 'c2' } },
+          create: expect.objectContaining({
+            userId: 'user-1',
+            conceptId: 'c2',
+            score: 50,
+            assessed: true,
+          }),
+          update: expect.objectContaining({
+            score: 50,
+            assessed: true,
+          }),
+        }),
+      );
+
+      // c3 (not asked) is never upserted
+      expect(userConceptProficiencyUpsertMock).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_conceptId: { userId: 'user-1', conceptId: 'c3' } },
+        }),
+      );
+    });
   });
 });
