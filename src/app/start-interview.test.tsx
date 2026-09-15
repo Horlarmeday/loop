@@ -305,7 +305,11 @@ describe('StartInterview', () => {
 
     it('submits active topics and starts baseline session', async () => {
       fetchMock
-        .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+        })
         .mockResolvedValueOnce(created('baseline-session-1'));
 
       render(
@@ -361,7 +365,9 @@ describe('StartInterview', () => {
       });
       expect(submitButton).toBeDisabled();
       expect(
-        screen.getByText('Select at least one topic to establish your baseline.'),
+        screen.getByText(
+          'Select at least one topic to establish your baseline.',
+        ),
       ).toBeInTheDocument();
     });
 

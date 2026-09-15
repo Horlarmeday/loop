@@ -372,8 +372,8 @@ export function rehydrateInterviewState(opts: {
     } else if (!shouldProbe(state)) {
       const isBaseline = Boolean(
         config.baseline &&
-          config.activeTopics &&
-          config.activeTopics.length > 0,
+        config.activeTopics &&
+        config.activeTopics.length > 0,
       );
 
       const remaining = seedQuestions.filter(

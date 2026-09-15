@@ -24,9 +24,7 @@ describe('active-topics service', () => {
     expect(
       activeTopicsSchema.safeParse(['system-design', 'postgres']).success,
     ).toBe(true);
-    expect(
-      activeTopicsSchema.safeParse(['invalid-topic']).success,
-    ).toBe(false);
+    expect(activeTopicsSchema.safeParse(['invalid-topic']).success).toBe(false);
   });
 
   describe('getUserActiveTopics', () => {

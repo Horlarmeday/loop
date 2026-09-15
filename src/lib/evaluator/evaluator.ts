@@ -93,7 +93,10 @@ export async function evaluateSession(
 
   const config = parseSessionConfig(session.config);
   const isBaseline = Boolean(session.baseline || config.baseline);
-  if (isBaseline && (!config.activeTopics || config.activeTopics.length === 0)) {
+  if (
+    isBaseline &&
+    (!config.activeTopics || config.activeTopics.length === 0)
+  ) {
     throw new SessionConfigError(
       `Baseline session "${session.id}" lacks activeTopics configuration`,
       { code: 'STALE_CONFIG' },

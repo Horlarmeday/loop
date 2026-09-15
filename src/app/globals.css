@@ -209,3 +209,40 @@ body {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+.unknown-mark {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--graphite-border-strong);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 2px,
+    var(--graphite-border-subtle) 2px 3px
+  );
+}
+
+.track {
+  display: block;
+  height: 8px;
+  border-bottom: 1px solid var(--graphite-gridline);
+  background: var(--graphite-bg-sunken);
+}
+
+.track i {
+  display: block;
+  width: var(--value);
+  height: 100%;
+  background: var(--graphite-series-1);
+}
+
+.unmeasured-track {
+  display: block;
+  height: 8px;
+  border: 1px solid var(--graphite-border-default);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    var(--graphite-border-subtle) 4px 5px
+  );
+}
