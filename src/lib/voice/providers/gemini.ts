@@ -20,8 +20,8 @@ function sanitizeErrorMessage(message: string): string {
   );
 }
 
-function apiKey(): string {
-  const key = process.env.GEMINI_API_KEY;
+function resolveApiKey(config?: VoiceSessionConfig): string {
+  const key = config?.apiKey || config?.token || process.env.GEMINI_API_KEY;
   if (!key) {
     throw new VoiceSessionError('PROVIDER_ERROR', 'GEMINI_API_KEY is not set');
   }
@@ -68,7 +68,7 @@ export class GeminiLiveVoiceSession implements VoiceSession {
     const voiceName = config.voice || DEFAULT_VOICE_NAME;
 
     try {
-      const ai = new GoogleGenAI({ apiKey: apiKey() });
+      const ai = new GoogleGenAI({ apiKey: resolveApiKey(config) });
       this.liveSession = await ai.live.connect({
         model,
         config: {

@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
+import { createVoiceSession, type VoiceSession } from '@/lib/voice';
 import { Room } from './room';
 import { toFailure, type RoomFailure } from './use-room';
+import type { RoomMode } from './use-voice-room';
 
 export class TurnFailed extends Error {
   readonly failure: RoomFailure;
@@ -37,18 +39,64 @@ export class SessionOver extends Error {
 // ! have, which is a different problem from one that has ended.
 const SESSION_OVER_STATUS = 409;
 
+export interface LiveRoomProps {
+  view: RoomView;
+  initialMode?: RoomMode;
+  injectedVoiceSession?: VoiceSession;
+}
+
 /**
  * Owns the network so `Room` stays a pure function of state, and so the page
  * above it stays a server component.
  */
-export function LiveRoom({ view }: { view: RoomView }) {
+export function LiveRoom({
+  view,
+  initialMode = 'voice',
+  injectedVoiceSession,
+}: LiveRoomProps) {
   const router = useRouter();
+  const [createdSession] = useState<VoiceSession | null>(() =>
+    !injectedVoiceSession && initialMode === 'voice' && view.status === 'ACTIVE'
+      ? createVoiceSession()
+      : null,
+  );
+  const voiceSession = injectedVoiceSession ?? createdSession;
+  const voiceSessionRef = useRef<VoiceSession | null>(voiceSession);
+
+  useEffect(() => {
+    voiceSessionRef.current = voiceSession;
+  }, [voiceSession]);
+
+  useEffect(() => {
+    return () => {
+      void voiceSessionRef.current?.close().catch(() => {});
+      voiceSessionRef.current = null;
+    };
+  }, []);
 
   // ! The router lives here rather than in Room, which stays a pure function of
   // ! state. TerminalState has always rendered "Return to Loop" behind an
   // ! optional onLeave that nothing passed, so every ending was a dead end
   // ! until the doorway at / existed to return to (#32).
   const leave = useCallback(() => router.push('/'), [router]);
+
+  const fetchVoiceConfig = useCallback(async () => {
+    const response = await fetch(`/api/sessions/${view.sessionId}/voice`, {
+      method: 'POST',
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Failed to fetch voice configuration: ${response.status}`,
+      );
+    }
+    return (await response.json()) as {
+      sessionId: string;
+      systemPrompt: string;
+      voice?: string;
+      apiKey?: string;
+      token?: string;
+    };
+  }, [view.sessionId]);
 
   const submitAnswer = useCallback(
     async (answer: string): Promise<TurnView> => {
@@ -63,16 +111,10 @@ export function LiveRoom({ view }: { view: RoomView }) {
         );
 
         if (response.status === SESSION_OVER_STATUS) {
-          // ! Before the failure fallback: 409 classified as a provider fault
-          // ! painted "temporarily unavailable" over an interview that had
-          // ! already ended, with a Retry that re-POSTed and 409ed forever.
           throw new SessionOver();
         }
 
         if (!response.ok) {
-          // ! An unrecognised status is treated as a transient provider fault
-          // ! rather than surfaced raw: the room never echoes error text, and a
-          // ! retryable banner is the safer default for an unknown failure.
           throw new TurnFailed(toFailure(response.status) ?? toFailure(503)!);
         }
 
@@ -89,26 +131,55 @@ export function LiveRoom({ view }: { view: RoomView }) {
     [view.sessionId],
   );
 
+  const persistSpokenTurn = useCallback(
+    async (turn: { userContent: string; interviewerContent: string }) => {
+      if (!turn.userContent.trim() && !turn.interviewerContent.trim()) return;
+      try {
+        const response = await fetch(
+          `/api/sessions/${view.sessionId}/voice/turn`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(turn),
+          },
+        );
+
+        if (response.status === SESSION_OVER_STATUS) {
+          throw new SessionOver();
+        }
+
+        if (!response.ok) {
+          throw new Error(`Failed to persist spoken turn: ${response.status}`);
+        }
+
+        return (await response.json()) as { isCompleted?: boolean };
+      } catch (error) {
+        if (error instanceof SessionOver) throw error;
+        console.warn('Failed to persist spoken turn to server:', error);
+      }
+    },
+    [view.sessionId],
+  );
+
   const endSession = useCallback(async () => {
+    void voiceSessionRef.current?.close().catch(() => {});
+
     const response = await fetch(`/api/sessions/${view.sessionId}/end`, {
       method: 'POST',
     });
 
-    // ! 409 means the end already happened — a concurrent end, or the status
-    // ! guard losing its race ([[adr-0010]]). Discarding the status told the
-    // ! user the session "is still running" and invited a retry that could
-    // ! never succeed, so it is reported as the ending it is.
     if (response.status === SESSION_OVER_STATUS) throw new SessionOver();
-
-    // ! Throwing is the contract Room's dialog narrows on: it keeps the room
-    // ! live and surfaces the failure rather than claiming the interview ended.
     if (!response.ok) throw new Error('Failed to end session');
   }, [view.sessionId]);
 
   return (
     <Room
       view={view}
+      initialMode={initialMode}
+      voiceSession={voiceSession ?? undefined}
+      fetchVoiceConfig={fetchVoiceConfig}
       onSubmit={submitAnswer}
+      onPersistTurn={persistSpokenTurn}
       onEnd={endSession}
       onLeave={leave}
     />

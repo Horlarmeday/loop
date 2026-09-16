@@ -15,25 +15,41 @@ export function Banner({
   title,
   detail,
   actions,
+  variant = 'danger',
 }: {
   title: ReactNode;
   detail?: ReactNode;
   actions?: ReactNode;
+  variant?: 'danger' | 'info';
 }) {
+  const isInfo = variant === 'info';
+
   return (
     <div className="grid gap-4">
       <div
-        role="alert"
-        className="flex items-start gap-3 border-y border-[color-mix(in_srgb,var(--graphite-danger)_45%,var(--graphite-border-default))] py-3.5"
+        role={isInfo ? 'status' : 'alert'}
+        className={`flex items-start gap-3 border-y py-3.5 ${
+          isInfo
+            ? 'border-border-default'
+            : 'border-[color-mix(in_srgb,var(--graphite-danger)_45%,var(--graphite-border-default))]'
+        }`}
       >
         <span
           aria-hidden="true"
-          className="border-danger text-danger mt-[3px] grid size-[18px] flex-none place-items-center border font-mono text-[10px] leading-none font-bold"
+          className={`mt-[3px] grid size-[18px] flex-none place-items-center border font-mono text-[10px] leading-none font-bold ${
+            isInfo ? 'border-accent text-accent' : 'border-danger text-danger'
+          }`}
         >
-          !
+          {isInfo ? 'i' : '!'}
         </span>
         <div>
-          <strong className="text-danger block text-sm">{title}</strong>
+          <strong
+            className={`block text-sm ${
+              isInfo ? 'text-text-primary' : 'text-danger'
+            }`}
+          >
+            {title}
+          </strong>
           {detail ? (
             <span className="text-text-secondary mt-[3px] block text-sm">
               {detail}

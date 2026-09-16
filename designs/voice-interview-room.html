@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Loop · Voice interview room</title>
+  <style data-od-inline-asset="./loop-foundation.css">@layer od-layout {
+  :where(.od-row,.od-row-top,.od-stack,.od-cluster,.od-grid,.od-field) > * { min-width:0; }
+  .od-row { display:flex; align-items:center; gap:var(--od-gap,8px); }
+  .od-row-top { display:flex; align-items:flex-start; gap:var(--od-gap,8px); }
+  .od-stack { display:flex; flex-direction:column; gap:var(--od-gap,8px); }
+  .od-cluster { display:flex; flex-wrap:wrap; align-items:center; gap:var(--od-gap,8px); }
+  .od-grid { display:grid; gap:var(--od-gap,12px); grid-template-columns:repeat(var(--od-cols,3),minmax(0,1fr)); }
+  .od-field { display:grid; gap:var(--od-gap,6px); }
+  .od-fill { flex:1 1 0; min-width:0; }
+  .od-fixed { flex:none; }
+  .od-touch { min-width:44px; min-height:44px; }
+}
+
+:root {
+  color-scheme:dark;
+  --font-ui:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  --color-background-base:#0c0d0f;
+  --color-background-raised:#14161a;
+  --color-background-overlay:#1b1e23;
+  --color-background-sunken:#08090b;
+  --color-border-subtle:#25282e;
+  --color-border-default:#343840;
+  --color-border-strong:#525865;
+  --color-text-primary:#f1f3f5;
+  --color-text-secondary:#b7bcc5;
+  --color-text-tertiary:#8c929e;
+  --color-text-disabled:#626873;
+  --color-accent:#7898ff;
+  --color-accent-hover:#91aaff;
+  --color-accent-active:#6385ee;
+  --color-accent-subtle:#18223e;
+  --color-focus:#a9bcff;
+  --color-danger:#d88e80;
+  --color-danger-subtle:#351f20;
+  --color-series-1:#91aaff;
+  --color-series-4:#cf8dd8;
+  --color-axis:#737a86;
+  --color-gridline:#292d34;
+  --color-negative-delta:#c0a6b0;
+  --color-unmeasured:#6b7280;
+  --radius:4px;
+  --panel-radius:6px;
+  --space-unit:4px;
+  --ease:cubic-bezier(.2,0,0,1);
+  --shadow-overlay:0 16px 44px rgba(0,0,0,.38);
+}
+
+[data-theme="light"] {
+  color-scheme:light;
+  --color-background-base:#f7f8fa;
+  --color-background-raised:#fff;
+  --color-background-overlay:#fff;
+  --color-background-sunken:#eff1f4;
+  --color-border-subtle:#e2e5e9;
+  --color-border-default:#cbd0d7;
+  --color-border-strong:#8b929d;
+  --color-text-primary:#16181c;
+  --color-text-secondary:#4e5560;
+  --color-text-tertiary:#69717d;
+  --color-text-disabled:#989fa9;
+  --color-accent:#315fcc;
+  --color-accent-hover:#244faf;
+  --color-accent-active:#1d4498;
+  --color-accent-subtle:#e8eeff;
+  --color-focus:#244faf;
+  --color-danger:#a44a3b;
+  --color-danger-subtle:#fae9e5;
+  --color-series-1:#315fcc;
+  --color-series-4:#8a3e91;
+  --color-axis:#69717d;
+  --color-gridline:#dfe3e8;
+  --color-negative-delta:#775766;
+  --color-unmeasured:#787f8a;
+  --shadow-overlay:0 16px 44px rgba(22,24,28,.16);
+}
+
+* { box-sizing:border-box; }
+button,input { font:inherit; }
+button,label,input { -webkit-tap-highlight-color:transparent; }
+
+.button {
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:calc(var(--space-unit) * 2);
+  padding:calc(var(--space-unit) * 2) calc(var(--space-unit) * 3);
+  border:1px solid transparent;
+  border-radius:var(--radius);
+  background:transparent;
+  color:var(--color-text-secondary);
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background 160ms var(--ease),border-color 160ms var(--ease),color 160ms var(--ease),opacity 160ms var(--ease),transform 100ms var(--ease);
+}
+
+.button.primary { background:var(--color-accent); color:var(--color-background-sunken); }
+.button.secondary { border-color:var(--color-border-default); background:var(--color-background-raised); color:var(--color-text-primary); }
+.button.ghost { border-color:transparent; color:var(--color-text-secondary); }
+.button:disabled { border-color:var(--color-border-subtle); background:var(--color-background-sunken); color:var(--color-text-disabled); cursor:not-allowed; }
+
+.control {
+  width:100%;
+  min-height:44px;
+  border:1px solid var(--color-border-default);
+  border-radius:var(--radius);
+  background:var(--color-background-sunken);
+  color:var(--color-text-primary);
+}
+
+.button:focus-visible,.control:focus-visible,.choice:focus-within,.practice-control:focus-within {
+  outline:2px solid var(--color-focus);
+  outline-offset:2px;
+}
+
+.marker {
+  display:inline-flex;
+  align-items:center;
+  gap:calc(var(--space-unit) * 2);
+  color:var(--color-text-secondary);
+  font:600 10px/16px var(--font-mono);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+
+.marker::before { content:""; display:block; width:8px; height:8px; border:1px solid var(--color-border-strong); }
+.marker.practice::before { border-radius:50%; background:repeating-linear-gradient(135deg,transparent 0 2px,var(--color-unmeasured) 2px 3px); }
+.marker.normal::before { background:var(--color-text-secondary); }
+.marker.partial::before { border-radius:1px; border-style:dashed; }
+
+.unmeasured-track {
+  height:8px;
+  border:1px solid var(--color-border-default);
+  background:repeating-linear-gradient(135deg,transparent 0 4px,var(--color-border-subtle) 4px 5px);
+}
+
+.banner {
+  display:flex;
+  align-items:flex-start;
+  gap:calc(var(--space-unit) * 3);
+  padding:calc(var(--space-unit) * 3) 0;
+  border-block:1px solid color-mix(in srgb,var(--color-danger) 45%,var(--color-border-default));
+}
+
+.banner-mark {
+  flex:none;
+  display:grid;
+  place-items:center;
+  width:18px;
+  height:18px;
+  margin-top:3px;
+  border:1px solid var(--color-danger);
+  color:var(--color-danger);
+  font:700 10px/1 var(--font-mono);
+}
+
+.banner strong,.banner span { display:block; }
+.banner strong { color:var(--color-danger); font-size:14px; }
+.banner span { margin-top:3px; color:var(--color-text-secondary); font-size:14px; }
+
+@media (hover:hover) {
+  .button:hover { background:var(--color-background-overlay); color:var(--color-text-primary); }
+  .button.primary:hover { background:var(--color-accent-hover); color:var(--color-background-sunken); }
+  .button.secondary:hover { border-color:var(--color-border-strong); }
+}
+
+.button:active { transform:translateY(1px); }
+
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
+</style>
+  <style>
+    [hidden] { display:none!important; }
+    html,body { margin:0; min-height:100%; }
+    body {
+      min-height:100dvh;
+      overflow-x:hidden;
+      background:var(--color-background-base);
+      color:var(--color-text-primary);
+      font:16px/1.6 var(--font-ui);
+    }
+    button,textarea { font:inherit; }
+    textarea { color:inherit; }
+    .view { min-height:100dvh; background:var(--color-background-base); }
+    .room { min-height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+    .room-header {
+      min-height:64px;
+      display:flex;
+      align-items:center;
+      gap:24px;
+      padding:8px clamp(24px,5vw,64px);
+      border-bottom:1px solid var(--color-border-subtle);
+      view-transition-name:voice-header;
+    }
+    .wordmark { flex:none; font-weight:650; letter-spacing:-.02em; }
+    .session-context { display:flex; flex-wrap:wrap; gap:8px; color:var(--color-text-tertiary); font-size:12px; }
+    .session-context span + span::before { content:"·"; margin-right:8px; color:var(--color-border-strong); }
+    .state-caption {
+      min-width:0;
+      margin-left:auto;
+      color:var(--color-text-tertiary);
+      font:600 10px/16px var(--font-mono);
+      letter-spacing:.05em;
+      text-transform:uppercase;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .header-actions { display:flex; align-items:center; gap:6px; }
+    .room-stage {
+      min-height:0;
+      display:grid;
+      align-items:center;
+      padding:clamp(40px,9vh,96px) clamp(24px,5vw,64px);
+    }
+    .room-stage.start { align-items:start; }
+    .voice-focus { width:min(100%,880px); margin-inline:auto; display:grid; gap:clamp(32px,7vh,72px); }
+    .prompt {
+      padding:clamp(28px,5vw,56px);
+      border-top:1px solid var(--color-accent);
+      background:color-mix(in srgb,var(--color-background-raised) 82%,var(--color-accent-subtle));
+      view-transition-name:voice-prompt;
+    }
+    .prompt blockquote {
+      max-width:31ch;
+      margin:0;
+      font-size:clamp(28px,4.4vw,52px);
+      line-height:1.22;
+      letter-spacing:-.035em;
+      font-weight:520;
+    }
+    .follow-up {
+      display:block;
+      margin-bottom:16px;
+      color:var(--color-text-tertiary);
+      font:600 10px/16px var(--font-mono);
+      letter-spacing:.06em;
+      text-transform:uppercase;
+    }
+    .voice-stage { display:grid; justify-items:center; gap:18px; text-align:center; view-transition-name:voice-stage; }
+    .voice-label { display:grid; gap:2px; }
+    .voice-label strong { font-size:14px; font-weight:600; }
+    .voice-label span { color:var(--color-text-tertiary); font-size:12px; }
+    .listen {
+      width:min(100%,280px);
+      height:72px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+      padding:12px 18px;
+      border-block:1px solid var(--color-border-subtle);
+    }
+    .listen i {
+      display:block;
+      width:3px;
+      height:38px;
+      border-radius:var(--radius);
+      background:var(--color-accent);
+      transform:scaleY(var(--level,.24));
+      transform-origin:center;
+      opacity:var(--ink,.7);
+    }
+    .listen.playing i { animation:incoming 940ms var(--ease) infinite alternate; }
+    .listen.playing i:nth-child(2),.listen.playing i:nth-child(8){animation-delay:-720ms}
+    .listen.playing i:nth-child(3),.listen.playing i:nth-child(7){animation-delay:-380ms}
+    .listen.playing i:nth-child(4),.listen.playing i:nth-child(6){animation-delay:-610ms}
+    .listen.playing i:nth-child(5){animation-delay:-160ms}
+    .listen.listening i { animation:outgoing 620ms var(--ease) infinite alternate; }
+    .listen.listening i:nth-child(2),.listen.listening i:nth-child(7){animation-delay:-410ms}
+    .listen.listening i:nth-child(3),.listen.listening i:nth-child(9){animation-delay:-220ms}
+    .listen.listening i:nth-child(4),.listen.listening i:nth-child(6){animation-delay:-530ms}
+    .listen.listening i:nth-child(5),.listen.listening i:nth-child(8){animation-delay:-90ms}
+    .listen.holding i { animation:holding 1100ms var(--ease) infinite alternate; opacity:.55; }
+    .listen.holding i:nth-child(1),.listen.holding i:nth-child(9),.listen.holding i:nth-child(2),.listen.holding i:nth-child(8){opacity:.24}
+    .listen.holding i:nth-child(3),.listen.holding i:nth-child(7){animation-delay:-240ms}
+    .listen.holding i:nth-child(4),.listen.holding i:nth-child(6){animation-delay:-480ms}
+    .listen.holding i:nth-child(5){animation-delay:-720ms}
+    .listen.interrupting i { animation:outgoing 440ms steps(2,end) infinite alternate; }
+    .listen.muted i { animation:none; transform:scaleY(.06); opacity:.36; }
+    .voice-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; }
+    .hotkey-note { color:var(--color-text-tertiary); font:500 11px/16px var(--font-mono); }
+    .shortcut {
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-width:22px;
+      padding:4px 5px;
+      border:1px solid var(--color-border-strong);
+      border-bottom-width:2px;
+      border-radius:3px;
+      background:var(--color-background-sunken);
+      color:var(--color-text-secondary);
+      font:600 10px/1 var(--font-mono);
+    }
+    .practice-copy { display:grid; gap:1px; }
+    .practice-copy small { color:var(--color-text-tertiary); font-size:10px; }
+    .banner.info { border-color:var(--color-border-default); }
+    .banner.info .banner-mark { border-color:var(--color-accent); color:var(--color-accent); }
+    .banner.info strong { color:var(--color-text-primary); }
+    .room-notice { width:min(100%,880px); margin:0 auto 24px; }
+    .transcript-layout {
+      width:100%;
+      display:grid;
+      grid-template-columns:minmax(0,1.65fr) minmax(300px,.75fr);
+      gap:32px;
+      align-items:start;
+    }
+    .transcript-main { display:grid; gap:32px; }
+    .transcript {
+      max-height:min(62vh,560px);
+      overflow-y:auto;
+      border-left:1px solid var(--color-border-default);
+      view-transition-name:voice-transcript;
+    }
+    .transcript-header {
+      position:sticky;
+      top:0;
+      display:flex;
+      align-items:center;
+      gap:12px;
+      padding:0 0 14px 24px;
+      border-bottom:1px solid var(--color-border-subtle);
+      background:var(--color-background-base);
+    }
+    .transcript-header strong,.transcript-header span { display:block; }
+    .transcript-header strong { font-size:13px; }
+    .transcript-header span { color:var(--color-text-tertiary); font-size:11px; }
+    .transcript-header .button { margin-left:auto; }
+    .transcript-body { margin:0; padding:0 0 0 24px; }
+    .turn { padding:18px 0; border-bottom:1px solid var(--color-border-subtle); }
+    .turn dt { margin-bottom:6px; color:var(--color-text-tertiary); font:600 10px/14px var(--font-mono); text-transform:uppercase; letter-spacing:.05em; }
+    .turn dd { margin:0; color:var(--color-text-secondary); font-size:15px; line-height:1.7; }
+    .fallback { width:min(100%,880px); margin-inline:auto; display:grid; gap:24px; }
+    .text-composer { display:grid; gap:10px; view-transition-name:text-fallback; }
+    .text-composer label { color:var(--color-text-secondary); font-size:13px; font-weight:600; }
+    .text-composer textarea {
+      width:100%;
+      min-height:170px;
+      resize:vertical;
+      padding:16px;
+      border:1px solid var(--color-border-default);
+      border-radius:var(--panel-radius);
+      background:var(--color-background-sunken);
+      line-height:1.65;
+      caret-color:var(--color-accent);
+    }
+    .text-composer textarea:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+    .composer-actions { display:flex; justify-content:flex-end; }
+    .error-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .scrim { min-height:100dvh; display:grid; place-items:center; padding:24px; background:color-mix(in srgb,var(--color-background-sunken) 76%,transparent); }
+    .dialog {
+      width:min(100%,440px);
+      padding:24px;
+      border:1px solid var(--color-border-strong);
+      border-radius:calc(var(--panel-radius) + var(--space-unit));
+      background:var(--color-background-overlay);
+      box-shadow:var(--shadow-overlay);
+      view-transition-name:voice-dialog;
+    }
+    .dialog h1 { margin:0 0 8px; font-size:20px; line-height:1.3; }
+    .dialog p { margin:0; color:var(--color-text-secondary); }
+    .dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:24px; }
+    .terminal { width:min(100%,640px); margin:auto; text-align:center; }
+    .terminal h1 { margin:0; font-size:clamp(32px,5vw,48px); line-height:1.18; letter-spacing:-.035em; font-weight:560; }
+    .terminal p { margin:14px 0 0; color:var(--color-text-secondary); font-size:18px; line-height:1.6; }
+    .terminal .listen { margin:30px auto 0; }
+    /* Motion notes: prompt out 140ms ease-in, prompt in 240ms var(--ease),
+       transcript/text fallback 220ms, dialog 220ms. Barge-in deliberately
+       skips easing by changing state immediately. The 1100ms holding rhythm
+       sits inside the specified 700–1200ms response pause. */
+    ::view-transition-group(voice-header){animation-duration:160ms}
+    ::view-transition-old(voice-prompt){animation:prompt-out 140ms ease-in both}
+    ::view-transition-new(voice-prompt){animation:prompt-in 240ms var(--ease) 40ms both}
+    ::view-transition-new(voice-transcript){animation:panel-in 220ms var(--ease) both}
+    ::view-transition-new(text-fallback){animation:fallback-in 220ms var(--ease) both}
+    ::view-transition-new(voice-dialog){animation:dialog-in 220ms var(--ease) both}
+    @keyframes incoming { from{transform:scaleY(.16);opacity:.45} to{transform:scaleY(.82);opacity:1} }
+    @keyframes outgoing { from{transform:scaleY(.12);opacity:.42} to{transform:scaleY(1);opacity:1} }
+    @keyframes holding { from{transform:scaleY(.12)} to{transform:scaleY(.28)} }
+    @keyframes prompt-out { to{opacity:0;transform:translateY(-6px)} }
+    @keyframes prompt-in { from{opacity:0;transform:translateY(8px)} }
+    @keyframes panel-in { from{opacity:0;transform:translateX(8px)} }
+    @keyframes fallback-in { from{opacity:0;transform:translateY(8px)} }
+    @keyframes dialog-in { from{opacity:0;transform:translateY(8px) scale(.985)} }
+    @media (max-width:900px) {
+      .state-caption { display:none; }
+      .transcript-layout { grid-template-columns:1fr; gap:28px; }
+      .transcript { max-height:34vh; }
+      .transcript-header,.transcript-body { padding-left:16px; }
+    }
+    @media (max-width:720px) {
+      .room-header { min-height:60px; gap:10px; padding-inline:16px; }
+      .session-context { display:none; }
+      .header-actions { margin-left:auto; gap:2px; }
+      .header-actions .button { padding-inline:9px; }
+      .theme-copy { display:none; }
+      .room-stage { align-items:start; padding:40px 20px 32px; }
+      .voice-focus { gap:32px; }
+      .prompt { padding:28px 22px; }
+      .prompt blockquote { font-size:clamp(26px,8vw,36px); line-height:1.3; }
+      .listen { height:64px; }
+      .transcript-main { gap:24px; }
+      .dialog-actions { flex-direction:column-reverse; }
+      .dialog-actions .button { width:100%; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      *,*::before,*::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; }
+      .listen i { animation:none!important; transform:scaleY(.28)!important; opacity:.7!important; }
+      .listen.muted i { transform:scaleY(.06)!important; opacity:.36!important; }
+      ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*) { animation:none!important; }
+    }
+  </style>
+</head>
+<body data-state="interviewer-speaking">
+
+  <section class="view" data-state="interviewer-speaking" data-caption="A · Interviewer speaking">
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">A · Interviewer speaking</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section><section class="voice-stage" aria-label="Interviewer is speaking"><div class="listen playing" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Interviewer speaking</strong><span>Press I or Space to interrupt</span></div><div class="voice-controls"><button class="button secondary" type="button" data-go="interrupted" aria-label="Interrupt interviewer">Interrupt <kbd class="shortcut">I</kbd></button></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="candidate-speaking" data-caption="B · Candidate speaking" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">B · Candidate speaking</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section><section class="voice-stage" aria-label="Microphone is listening"><div class="listen listening" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Listening</strong><span>Your microphone is active</span></div><div class="voice-controls"><button class="button secondary" type="button" data-go="muted" role="switch" aria-pressed="false" aria-label="Mute microphone">Mute <kbd class="shortcut">M</kbd></button><button class="button" type="button" data-go="deliberate-pause">Finish answer</button></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="deliberate-pause" data-caption="C · Deliberate pause" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">C · Deliberate pause</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section><section class="voice-stage" role="status" aria-live="polite"><div class="listen holding" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Response received</strong><span>The room is holding</span></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="follow-up" data-caption="D · Interviewer follow-up" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">D · Interviewer follow-up</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><span class="follow-up">Follow-up</span><blockquote>You named the consistency trade-off. What breaks first when the primary region is unavailable?</blockquote></section><section class="voice-stage" aria-label="Interviewer is speaking"><div class="listen playing" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Interviewer speaking</strong><span>Press I or Space to interrupt</span></div><div class="voice-controls"><button class="button secondary" type="button" data-go="interrupted">Interrupt <kbd class="shortcut">I</kbd></button></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="interrupted" data-caption="E · Interruption" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">E · Interruption</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><span class="follow-up">Follow-up</span><blockquote>You named the consistency trade-off. What breaks first when the primary region is unavailable?</blockquote></section><section class="voice-stage" role="status" aria-live="polite"><div class="listen interrupting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Listening</strong><span>Interviewer playback stopped</span></div><div class="voice-controls"><button class="button secondary" type="button" data-go="muted" role="switch" aria-pressed="false">Mute <kbd class="shortcut">M</kbd></button><button class="button" type="button" data-go="deliberate-pause">Finish answer</button></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="muted" data-caption="F · Microphone muted" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">F · Microphone muted</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section><section class="voice-stage" aria-label="Microphone is muted"><div class="listen muted" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Microphone muted</strong><span>Press Space or M to unmute</span></div><div class="voice-controls"><button class="button primary" type="button" data-go="candidate-speaking" role="switch" aria-pressed="true" aria-label="Unmute microphone">Unmute <kbd class="shortcut">M</kbd></button></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="transcript" data-caption="G · Transcript open" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">G · Transcript open</span><nav class="header-actions" aria-label="Session actions"><button class="button secondary" type="button" data-close-transcript aria-expanded="true">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage start"><div class="transcript-layout"><section class="transcript-main"><section class="prompt" aria-live="polite" aria-atomic="true"><span class="follow-up">Follow-up</span><blockquote>Where does idempotency live when delivery crosses provider boundaries?</blockquote></section><section class="voice-stage" aria-label="Microphone is listening"><div class="listen listening" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Listening</strong><span>Your microphone remains active</span></div></section></section><aside class="transcript" aria-label="Interview transcript reference"><header class="transcript-header"><div><strong>Transcript</strong><span>Reference</span></div><button class="button" type="button" data-close-transcript data-autofocus aria-label="Close transcript">Close <kbd class="shortcut">Esc</kbd></button></header><dl class="transcript-body"><div class="turn"><dt>Interviewer</dt><dd>Design a notification system that can deliver time-sensitive messages to millions of users.</dd></div><div class="turn"><dt>You</dt><dd>I would separate accepting a notification from delivering it. The write path appends an immutable delivery intent before returning.</dd></div><div class="turn"><dt>Interviewer</dt><dd>How would you keep delivery reliable when a regional provider fails?</dd></div><div class="turn"><dt>You</dt><dd>Regional workers route by channel, provider health, user preference, and regulatory boundary. Each attempt records a lease and outcome.</dd></div></dl></aside></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="practice" data-caption="H · Practice voice room" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="practice-copy"><span class="marker practice">Practice</span><small>Excluded from Readiness Verdict</small></div><span class="state-caption">H · Practice voice room</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage"><div class="voice-focus"><section class="prompt" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section><section class="voice-stage" aria-label="Microphone is listening"><div class="listen listening" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="voice-label"><strong>Listening</strong><span>Your microphone is active</span></div><div class="voice-controls"><button class="button secondary" type="button" data-go="muted" role="switch" aria-pressed="false">Mute <kbd class="shortcut">M</kbd></button><button class="button" type="button" data-go="deliberate-pause">Finish answer</button></div></section></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="text-fallback" data-caption="I · Continuing in text mode" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">I · Continuing in text mode</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage start"><div class="fallback"><div class="banner info" role="status"><span class="banner-mark" aria-hidden="true">i</span><div><strong>Voice connection unavailable</strong><span>Continuing in text mode. Your session and previous responses are intact.</span></div></div><section class="prompt" aria-live="polite" aria-atomic="true"><span class="follow-up">Follow-up</span><blockquote>Where does idempotency live when delivery crosses provider boundaries?</blockquote></section><form class="text-composer" data-submit><label for="fallback-answer">Your answer</label><textarea id="fallback-answer" name="answer" data-autofocus></textarea><div class="composer-actions"><button class="button primary" type="submit">Submit <kbd class="shortcut">⌘ ↵</kbd></button></div></form></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="audio-error" data-caption="J · Audio unavailable" hidden>
+    <article class="room">
+      <header class="room-header"><span class="wordmark">Loop</span><div class="session-context"><span>System design</span><span>Big tech</span><span>Standard</span></div><span class="state-caption">J · Audio unavailable</span><nav class="header-actions" aria-label="Session actions"><button class="button" type="button" data-go="transcript" aria-expanded="false">Transcript</button><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button><button class="button" type="button" data-go="ending">End</button></nav></header>
+      <main class="room-stage start"><div class="fallback"><div class="banner" role="alert"><span class="banner-mark" aria-hidden="true">!</span><div><strong>Microphone unavailable</strong><span>Allow microphone access or reconnect your input device, then retry.</span></div></div><section class="prompt" aria-live="polite" aria-atomic="true"><blockquote>Design a notification system that can deliver time-sensitive messages to millions of users.</blockquote></section><div class="error-actions"><button class="button primary" type="button" data-go="candidate-speaking" data-autofocus>Retry microphone</button><button class="button secondary" type="button" data-check-permissions>Check permissions</button><button class="button" type="button" data-go="text-fallback">Continue in text</button></div></div></main>
+      <footer></footer>
+    </article>
+  </section>
+
+  <section class="view" data-state="ending" data-caption="K · End session" hidden>
+    <div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="end-title" aria-describedby="end-copy"><span class="state-caption">K · End session</span><h1 id="end-title">End this session?</h1><p id="end-copy">This interview will be evaluated as partial and excluded from the readiness verdict.</p><div class="dialog-actions"><button class="button secondary" type="button" data-keep-working data-autofocus>Keep working</button><button class="button danger" type="button" data-go="complete">End session</button></div></section></div>
+  </section>
+
+  <section class="view" data-state="complete" data-caption="L · Interview complete" hidden>
+    <article class="room"><header class="room-header"><span class="wordmark">Loop</span><span class="state-caption">L · Interview complete</span><nav class="header-actions"><button class="button" type="button" data-theme-toggle aria-pressed="false"><span class="theme-copy">Light</span></button></nav></header><main class="room-stage"><section class="terminal" role="status" aria-live="polite"><h1>This interview is complete.</h1><p>Your report is being prepared.</p><div class="listen holding" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section></main><footer></footer></article>
+  </section>
+
+  <script>
+    (() => {
+      const views = new Map([...document.querySelectorAll('.view[data-state]')].map(view => [view.dataset.state,view]));
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const interviewerStates = new Set(['interviewer-speaking','follow-up']);
+      const voiceStates = new Set(['candidate-speaking','interrupted','practice']);
+      let current = 'interviewer-speaking';
+      let returnState = 'candidate-speaking';
+      let pauseTimer;
+
+      function writeHash(state,replace=false) {
+        try {
+          const url = `${location.pathname}${location.search}#${state}`;
+          history[replace ? 'replaceState' : 'pushState']({state},'',url);
+        } catch (_) {}
+      }
+
+      function commit(state) {
+        views.forEach((view,key) => { view.hidden = key !== state; });
+        document.body.dataset.state = state;
+        current = state;
+      }
+
+      function focusState(state) {
+        const target = views.get(state)?.querySelector('[data-autofocus]');
+        if (target) requestAnimationFrame(() => target.focus());
+      }
+
+      function show(state,options={}) {
+        if (!views.has(state)) state = 'interviewer-speaking';
+        clearTimeout(pauseTimer);
+        const change = () => commit(state);
+        if (document.startViewTransition && !reduceMotion.matches && current !== state) {
+          document.startViewTransition(change).finished.then(() => focusState(state)).catch(() => focusState(state));
+        } else {
+          change();
+          focusState(state);
+        }
+        if (options.history !== false) writeHash(state,options.replace);
+        if (state === 'deliberate-pause' && options.advance !== false) pauseTimer = setTimeout(() => show('follow-up'),1100);
+      }
+
+      function setTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        document.querySelectorAll('[data-theme-toggle]').forEach(button => {
+          const light = theme === 'light';
+          button.setAttribute('aria-pressed',String(light));
+          const copy = button.querySelector('.theme-copy');
+          if (copy) copy.textContent = light ? 'Dark' : 'Light';
+          button.setAttribute('aria-label',light ? 'Use dark theme' : 'Use light theme');
+        });
+      }
+
+      document.addEventListener('click',event => {
+        const go = event.target.closest('[data-go]');
+        if (go) {
+          if (go.dataset.go === 'transcript') returnState = ['transcript','ending','complete'].includes(current) ? 'candidate-speaking' : current;
+          if (go.dataset.go === 'ending') returnState = ['ending','complete'].includes(current) ? 'candidate-speaking' : current;
+          show(go.dataset.go);
+          return;
+        }
+        if (event.target.closest('[data-close-transcript]')) show(returnState);
+        if (event.target.closest('[data-keep-working]')) show(returnState);
+        if (event.target.closest('[data-theme-toggle]')) setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+        if (event.target.closest('[data-check-permissions]')) show('audio-error',{replace:true});
+      });
+
+      document.addEventListener('submit',event => {
+        if (!event.target.matches('[data-submit]')) return;
+        event.preventDefault();
+        show('deliberate-pause');
+      });
+
+      document.addEventListener('keydown',event => {
+        const typing = event.target.matches('textarea,input,[contenteditable="true"]');
+        if (typing && !((event.metaKey || event.ctrlKey) && event.key === 'Enter')) return;
+        const key = event.key.toLowerCase();
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && current === 'text-fallback') {
+          event.preventDefault();
+          views.get(current)?.querySelector('form')?.requestSubmit();
+          return;
+        }
+        if (key === 't') { event.preventDefault(); current === 'transcript' ? show(returnState) : (returnState=current,show('transcript')); }
+        if (key === 'escape' && current === 'transcript') { event.preventDefault(); show(returnState); }
+        if (key === 'escape' && current === 'ending') { event.preventDefault(); show(returnState); }
+        if ((key === 'i' || event.code === 'Space') && interviewerStates.has(current)) { event.preventDefault(); show('interrupted'); }
+        else if ((key === 'm' || event.code === 'Space') && current === 'muted') { event.preventDefault(); show('candidate-speaking'); }
+        else if ((key === 'm' || event.code === 'Space') && voiceStates.has(current)) { event.preventDefault(); show('muted'); }
+      });
+
+      addEventListener('popstate',() => show(location.hash.slice(1) || 'interviewer-speaking',{history:false,advance:false}));
+      setTheme(new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark');
+      show(location.hash.slice(1) || 'interviewer-speaking',{history:false,replace:true,advance:false});
+    })();
+  </script>
+</body>
+</html>

@@ -3,9 +3,28 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveRoom } from './live-room';
 import type { RoomView } from '@/lib/interview/session-view';
+import type { VoiceSession } from '@/lib/voice';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+
+const mockVoiceSession = {
+  connect: vi.fn().mockResolvedValue(undefined),
+  sendAudio: vi.fn(),
+  sendText: vi.fn(),
+  interrupt: vi.fn(),
+  close: vi.fn().mockResolvedValue(undefined),
+  getMetrics: vi.fn().mockReturnValue({
+    turnLatenciesMs: [],
+    p50LatencyMs: null,
+    turnCount: 0,
+    degradedToText: false,
+  }),
+};
+
+vi.mock('@/lib/voice', () => ({
+  createVoiceSession: vi.fn().mockImplementation(() => mockVoiceSession),
+}));
 
 const view: RoomView = {
   sessionId: 'session-1',
@@ -35,6 +54,7 @@ function jsonResponse(status: number, body: unknown = {}) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  mockVoiceSession.close.mockClear();
 });
 
 afterEach(() => {
@@ -53,7 +73,7 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<LiveRoom view={view} />);
+    render(<LiveRoom initialMode="text" view={view} />);
 
     await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.');
     await userEvent.click(screen.getByRole('button', { name: /Submit/ }));
@@ -74,7 +94,7 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
     // The 409 handling must not swallow the failures it sits next to.
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(503)));
 
-    render(<LiveRoom view={view} />);
+    render(<LiveRoom initialMode="text" view={view} />);
 
     await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.');
     await userEvent.click(screen.getByRole('button', { name: /Submit/ }));
@@ -89,7 +109,7 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
   it('treats a 409 from the end route as the end having already happened', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(409)));
 
-    render(<LiveRoom view={view} />);
+    render(<LiveRoom initialMode="text" view={view} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
@@ -106,7 +126,7 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
     // A 500 is not evidence the session ended, so the room must stay running.
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(500)));
 
-    render(<LiveRoom view={view} />);
+    render(<LiveRoom initialMode="text" view={view} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
@@ -141,5 +161,52 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
     );
 
     expect(push).toHaveBeenCalledWith('/');
+  });
+
+  describe('LiveRoom Voice Integration', () => {
+    it('initializes in voice mode by default, queries voice route, and connects voice session', async () => {
+      const fetchMock = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/voice')) {
+          return Promise.resolve(
+            jsonResponse(200, {
+              sessionId: 'session-1',
+              systemPrompt: 'You are an interviewer',
+              voice: 'Puck',
+              apiKey: 'test-key',
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse(200, {}));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const { unmount } = render(
+        <LiveRoom
+          view={view}
+          injectedVoiceSession={mockVoiceSession as unknown as VoiceSession}
+        />,
+      );
+
+      expect(screen.getByTestId('voice-stage')).toBeInTheDocument();
+      expect(screen.getByTestId('listening-indicator')).toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/sessions/session-1/voice',
+          expect.objectContaining({ method: 'POST' }),
+        );
+        expect(mockVoiceSession.connect).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sessionId: 'session-1',
+            systemPrompt: 'You are an interviewer',
+            voice: 'Puck',
+            apiKey: 'test-key',
+          }),
+        );
+      });
+
+      unmount();
+      expect(mockVoiceSession.close).toHaveBeenCalled();
+    });
   });
 });
