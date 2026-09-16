@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/field';
 import { PracticeMarker } from '@/components/ui/practice-marker';
 import type { RoomTurn } from '@/lib/interview/session-view';
+import { ListeningIndicator } from './listening-indicator';
 import type { FailureKind, RoomFailure, RoomPhase } from './use-room';
 
 export function RoomHeader({
@@ -36,7 +37,7 @@ export function RoomHeader({
           aria-expanded={transcriptOpen}
           onClick={onToggleTranscript}
         >
-          Transcript
+          Transcript <Shortcut>T</Shortcut>
         </Button>
         <Button onClick={onEnd}>End</Button>
       </nav>
@@ -325,9 +326,11 @@ export function FailureBanner({
 export function TerminalState({
   phase,
   onLeave,
+  isVoice = false,
 }: {
   phase: Extract<RoomPhase, 'complete' | 'failed' | 'expired'>;
   onLeave?: () => void;
+  isVoice?: boolean;
 }) {
   if (phase === 'failed') {
     return (
@@ -392,7 +395,7 @@ export function TerminalState({
         Your report is being prepared.
       </p>
       <div className="mt-8 flex justify-center">
-        <Activity />
+        {isVoice ? <ListeningIndicator state="holding" /> : <Activity />}
       </div>
       {/* ! Below the indicator, not instead of it: the report really is still
           ! being prepared, and the exit is offered without claiming it is done. */}

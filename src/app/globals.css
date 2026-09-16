@@ -246,3 +246,170 @@ body {
     var(--graphite-border-subtle) 4px 5px
   );
 }
+
+/* Listening indicator (Issue #13 · designs/voice-interview-room.html) */
+@keyframes incoming {
+  from {
+    transform: scaleY(0.16);
+    opacity: 0.45;
+  }
+  to {
+    transform: scaleY(0.82);
+    opacity: 1;
+  }
+}
+
+@keyframes outgoing {
+  from {
+    transform: scaleY(0.12);
+    opacity: 0.42;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes holding {
+  from {
+    transform: scaleY(0.12);
+  }
+  to {
+    transform: scaleY(0.28);
+  }
+}
+
+.listen {
+  width: min(100%, 280px);
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-block: 1px solid var(--color-border-subtle);
+}
+
+.listen i {
+  display: block;
+  width: 3px;
+  height: 38px;
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  transform: scaleY(var(--level, 0.24));
+  transform-origin: center;
+  opacity: var(--ink, 0.7);
+}
+
+.listen.playing i {
+  animation: incoming 940ms var(--ease) infinite alternate;
+}
+.listen.playing i:nth-child(2),
+.listen.playing i:nth-child(8) {
+  animation-delay: -720ms;
+}
+.listen.playing i:nth-child(3),
+.listen.playing i:nth-child(7) {
+  animation-delay: -380ms;
+}
+.listen.playing i:nth-child(4),
+.listen.playing i:nth-child(6) {
+  animation-delay: -610ms;
+}
+.listen.playing i:nth-child(5) {
+  animation-delay: -160ms;
+}
+
+.listen.listening i {
+  animation: outgoing 620ms var(--ease) infinite alternate;
+}
+.listen.listening i:nth-child(2),
+.listen.listening i:nth-child(7) {
+  animation-delay: -410ms;
+}
+.listen.listening i:nth-child(3),
+.listen.listening i:nth-child(9) {
+  animation-delay: -220ms;
+}
+.listen.listening i:nth-child(4),
+.listen.listening i:nth-child(6) {
+  animation-delay: -530ms;
+}
+.listen.listening i:nth-child(5),
+.listen.listening i:nth-child(8) {
+  animation-delay: -90ms;
+}
+
+.listen.holding i {
+  animation: holding 1100ms var(--ease) infinite alternate;
+  opacity: 0.55;
+}
+.listen.holding i:nth-child(1),
+.listen.holding i:nth-child(9),
+.listen.holding i:nth-child(2),
+.listen.holding i:nth-child(8) {
+  opacity: 0.24;
+}
+.listen.holding i:nth-child(3),
+.listen.holding i:nth-child(7) {
+  animation-delay: -240ms;
+}
+.listen.holding i:nth-child(4),
+.listen.holding i:nth-child(6) {
+  animation-delay: -480ms;
+}
+.listen.holding i:nth-child(5) {
+  animation-delay: -720ms;
+}
+
+.listen.interrupting i {
+  animation: outgoing 440ms steps(2, end) infinite alternate;
+}
+
+.listen.muted i {
+  animation: none;
+  transform: scaleY(0.06);
+  opacity: 0.36;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listen i {
+    animation: none !important;
+    transform: scaleY(0.28) !important;
+    opacity: 0.7 !important;
+  }
+  .listen.muted i {
+    transform: scaleY(0.06) !important;
+    opacity: 0.36 !important;
+  }
+}
+
+.voice-stage {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.voice-label {
+  display: grid;
+  gap: 2px;
+}
+
+.voice-label strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.voice-label span {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}

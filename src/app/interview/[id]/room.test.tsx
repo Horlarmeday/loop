@@ -52,7 +52,7 @@ function expectNothingForbidden() {
 
 describe('Room', () => {
   it('renders the question, and nothing that reports performance or pace', async () => {
-    render(<Room view={view} />);
+    render(<Room initialMode="text" view={view} />);
 
     // Assert the room actually rendered before asserting what is absent —
     // "no counter appears" is vacuously true of a blank page. Scoped to the
@@ -100,7 +100,7 @@ describe('Room', () => {
   });
 
   it('opens the transcript beside the live question, and closes it on Escape', async () => {
-    render(<Room view={view} />);
+    render(<Room initialMode="text" view={view} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Transcript' }));
     const panel = screen.getByRole('complementary', {
@@ -136,7 +136,7 @@ describe('Room', () => {
 
   it('offers the way out at every moment, and confirms before taking it', async () => {
     const onEnd = vi.fn();
-    render(<Room view={view} onEnd={onEnd} />);
+    render(<Room initialMode="text" view={view} onEnd={onEnd} />);
 
     const end = screen.getByRole('button', { name: 'End' });
     await userEvent.click(end);
@@ -162,7 +162,7 @@ describe('Room', () => {
       prompt: { content: 'What breaks first?', isFollowUp: true },
       isCompleted: false,
     });
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
     await userEvent.type(
       screen.getByLabelText('Your answer'),
@@ -184,7 +184,7 @@ describe('Room', () => {
   });
 
   it('will not submit an empty answer', () => {
-    render(<Room view={view} />);
+    render(<Room initialMode="text" view={view} />);
     expect(screen.getByRole('button', { name: /Submit/ })).toBeDisabled();
   });
 
@@ -227,7 +227,7 @@ describe('Room', () => {
   });
 
   it('marks a practice session while it runs, across phases', async () => {
-    render(<Room view={{ ...view, practice: true }} />);
+    render(<Room initialMode="text" view={{ ...view, practice: true }} />);
 
     expect(screen.getByText('Practice')).toBeInTheDocument();
     expect(
@@ -240,7 +240,7 @@ describe('Room', () => {
   });
 
   it('says an interview is complete without saying why it ended', () => {
-    render(<Room view={{ ...view, status: 'COMPLETED' }} />);
+    render(<Room initialMode="text" view={{ ...view, status: 'COMPLETED' }} />);
 
     expect(screen.getByText('This interview is complete.')).toBeInTheDocument();
     expect(
@@ -260,7 +260,7 @@ describe('Room', () => {
   });
 
   it('distinguishes an interrupted session from a finished one', () => {
-    render(<Room view={{ ...view, status: 'FAILED' }} />);
+    render(<Room initialMode="text" view={{ ...view, status: 'FAILED' }} />);
 
     expect(
       screen.getByText('This session ended unexpectedly.', { selector: 'h1' }),
@@ -272,7 +272,7 @@ describe('Room', () => {
   });
 
   it('never tells a crashed session it timed out, which is not what happened', () => {
-    render(<Room view={{ ...view, status: 'FAILED' }} />);
+    render(<Room initialMode="text" view={{ ...view, status: 'FAILED' }} />);
 
     // There is no expiry mechanism; claiming silence blamed the user for a
     // fault the system hit.
@@ -285,7 +285,7 @@ describe('Room', () => {
     // including a 409, which means the opposite. The server had already closed
     // the session, so each retry could only 409 again.
     const onEnd = vi.fn().mockRejectedValue(new SessionOver());
-    render(<Room view={view} onEnd={onEnd} />);
+    render(<Room initialMode="text" view={view} onEnd={onEnd} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
@@ -305,7 +305,7 @@ describe('Room', () => {
 
   it('does not go terminal when the session could not be ended', async () => {
     const onEnd = vi.fn().mockRejectedValue(new Error('409'));
-    render(<Room view={view} onEnd={onEnd} />);
+    render(<Room initialMode="text" view={view} onEnd={onEnd} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
@@ -341,7 +341,7 @@ describe('Room', () => {
         prompt: { content: 'What breaks first?', isFollowUp: true },
         isCompleted: false,
       });
-      render(<Room view={view} onSubmit={onSubmit} />);
+      render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
       // Exactly one polite region, and it holds the opening question.
       expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
@@ -364,7 +364,7 @@ describe('Room', () => {
     });
 
     it('says nothing about pace or progress when it speaks', async () => {
-      render(<Room view={view} />);
+      render(<Room initialMode="text" view={view} />);
       expectNothingForbidden();
       expect(liveRegion()?.textContent).not.toMatch(
         /\d+\s*of\s*\d+|question\s*\d/i,
@@ -376,7 +376,7 @@ describe('Room', () => {
       const onSubmit = vi
         .fn()
         .mockReturnValue(new Promise((resolve) => (release = resolve)));
-      render(<Room view={view} onSubmit={onSubmit} />);
+      render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
       await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.');
       await userEvent.click(screen.getByRole('button', { name: /Submit/ }));
@@ -396,7 +396,7 @@ describe('Room', () => {
     });
 
     it('reaches every control with the keyboard alone', async () => {
-      render(<Room view={view} />);
+      render(<Room initialMode="text" view={view} />);
 
       await userEvent.tab();
       expect(screen.getByRole('button', { name: 'Transcript' })).toHaveFocus();
@@ -426,7 +426,7 @@ describe('Room', () => {
     });
 
     it('pairs every label with its control', () => {
-      render(<Room view={view} />);
+      render(<Room initialMode="text" view={view} />);
 
       // getByLabelText only resolves through a real for/id pairing — issue #2's
       // carried D5 requirement, and the defect the export shipped as forgroep=.
@@ -443,7 +443,7 @@ describe('Room', () => {
   });
 
   it('reaches the terminal state even though the question is still held', async () => {
-    render(<Room view={view} onEnd={vi.fn()} />);
+    render(<Room initialMode="text" view={view} onEnd={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
@@ -456,5 +456,106 @@ describe('Room', () => {
         'Design cache invalidation across distributed caches.',
       ),
     ).not.toBeInTheDocument();
+  });
+
+  describe('Voice Mode (Default & Degradation)', () => {
+    it('renders voice stage by default without text composer', () => {
+      render(<Room view={view} />);
+
+      expect(screen.getByTestId('voice-stage')).toBeInTheDocument();
+      expect(screen.getByTestId('listening-indicator')).toBeInTheDocument();
+      expect(screen.getByText('Listening')).toBeInTheDocument();
+      expect(
+        screen.getByRole('switch', { name: /mute microphone/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /finish answer/i }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText('Your answer')).not.toBeInTheDocument();
+    });
+
+    it('renders microphone unavailable banner when mic error occurs', () => {
+      const mockMic = {
+        status: 'denied' as const,
+        isMuted: false,
+        audioLevel: 0,
+        start: vi.fn().mockResolvedValue(undefined),
+        stop: vi.fn(),
+        mute: vi.fn(),
+        unmute: vi.fn(),
+        toggleMute: vi.fn(),
+      };
+
+      render(<Room view={view} injectedMicrophone={mockMic} />);
+
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText('Microphone unavailable')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /retry microphone/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /continue in text/i }),
+      ).toBeInTheDocument();
+    });
+
+    it('morphs to composer on clicking continue in text from mic error', async () => {
+      const mockMic = {
+        status: 'denied' as const,
+        isMuted: false,
+        audioLevel: 0,
+        start: vi.fn().mockResolvedValue(undefined),
+        stop: vi.fn(),
+        mute: vi.fn(),
+        unmute: vi.fn(),
+        toggleMute: vi.fn(),
+      };
+
+      render(<Room view={view} injectedMicrophone={mockMic} />);
+
+      const continueBtn = screen.getByRole('button', {
+        name: /continue in text/i,
+      });
+      await userEvent.click(continueBtn);
+
+      expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(screen.getByText('Microphone unavailable')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Continuing in text mode. Your session and previous responses are intact.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('renders audio playback suspended banner when audio context is suspended', () => {
+      const mockPlayback = {
+        isPlaying: false,
+        isSuspended: true,
+        playChunk: vi.fn(),
+        stop: vi.fn(),
+        interrupt: vi.fn(),
+        resumeAudio: vi.fn(),
+      };
+
+      render(<Room view={view} injectedPlayback={mockPlayback} />);
+
+      expect(screen.getByText('Audio playback suspended')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /enable audio/i }),
+      ).toBeInTheDocument();
+    });
+
+    it('renders terminal state with 9-bar listening indicator in voice room', () => {
+      render(<Room view={{ ...view, status: 'COMPLETED' }} />);
+
+      expect(
+        screen.getByText('This interview is complete.'),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('listening-indicator')).toBeInTheDocument();
+      expect(screen.getByTestId('listening-indicator')).toHaveClass(
+        'listen',
+        'holding',
+      );
+    });
   });
 });

@@ -53,7 +53,10 @@ export function Button({
 
 export function Shortcut({ children }: { children: ReactNode }) {
   return (
-    <kbd className="border-border-strong bg-background-sunken text-text-secondary rounded-[3px] border border-b-2 px-[5px] py-1 font-mono text-[10px] leading-none font-semibold">
+    <kbd
+      aria-hidden="true"
+      className="border-border-strong bg-background-sunken text-text-secondary rounded-[3px] border border-b-2 px-[5px] py-1 font-mono text-[10px] leading-none font-semibold"
+    >
       {children}
     </kbd>
   );

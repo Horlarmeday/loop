@@ -1,8 +1,11 @@
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
 import { lengthLabel, styleLabel, topicLabel } from '@/lib/session/labels';
+import type { VoiceSession } from '@/lib/voice';
+import { Banner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
 import {
   Composer,
   EndSessionDialog,
@@ -14,7 +17,11 @@ import {
   WaitingIndicator,
 } from './components';
 import { SessionOver, TurnFailed } from './live-room';
+import { useAudioPlayback } from './use-audio-playback';
+import { useMicrophone } from './use-microphone';
 import { toFailure, useRoom } from './use-room';
+import { useVoiceRoom, type RoomMode } from './use-voice-room';
+import { VoiceStage } from './voice-stage';
 
 export interface RoomProps {
   view: RoomView;
@@ -24,10 +31,26 @@ export interface RoomProps {
   onEnd?: () => void | Promise<void>;
   /** The way out of a finished interview. Absent leaves the ending a dead end. */
   onLeave?: () => void;
+  /** Optional voice session instance or mock */
+  voiceSession?: VoiceSession;
+  injectedMicrophone?: ReturnType<typeof useMicrophone>;
+  injectedPlayback?: ReturnType<typeof useAudioPlayback>;
+  fetchVoiceConfig?: () => Promise<{
+    sessionId: string;
+    systemPrompt: string;
+    voice?: string;
+    apiKey?: string;
+    token?: string;
+  }>;
+  initialMode?: RoomMode;
+  onPersistTurn?: (turn: {
+    userContent: string;
+    interviewerContent: string;
+  }) => Promise<{ isCompleted?: boolean } | TurnView | void>;
 }
 
 /**
- * The room: a full-viewport grid of header / stage / composer.
+ * The room: a full-viewport grid of header / stage / composer (or voice stage).
  *
  * ! data-theme sits on the room rather than on <html>. The room is dark by
  * ! design (DESIGN.md §3) while the rest of the app still follows the system
@@ -36,8 +59,30 @@ export interface RoomProps {
  * ! the attribute matched nothing and the room rendered light on a light-mode
  * ! machine, which no jsdom test could see.
  */
-export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
-  const room = useRoom(view);
+export function Room({
+  view,
+  onSubmit,
+  onEnd,
+  onLeave,
+  voiceSession,
+  injectedMicrophone,
+  injectedPlayback,
+  fetchVoiceConfig,
+  initialMode,
+  onPersistTurn,
+}: RoomProps) {
+  const voice = useVoiceRoom({
+    view,
+    voiceSession,
+    injectedMicrophone,
+    injectedPlayback,
+    fetchVoiceConfig,
+    initialMode,
+    onPersistTurn,
+    onSubmitText: onSubmit,
+  });
+
+  const { room } = voice;
   const { state, toggleTranscript, setEndDialogOpen } = room;
 
   // ! The draft is read at call time rather than captured, so a retry resubmits
@@ -88,23 +133,11 @@ export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
     },
     [onSubmit, room, state.failure, state.phase],
   );
+
   const terminal =
     state.phase === 'complete' ||
     state.phase === 'failed' ||
     state.phase === 'expired';
-
-  // ! Esc closes the transcript. The dialog owns its own Esc, so this defers
-  // ! while it is open rather than closing both at once.
-  useEffect(() => {
-    if (!state.transcriptOpen || state.endDialogOpen) return;
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') toggleTranscript();
-    }
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [state.transcriptOpen, state.endDialogOpen, toggleTranscript]);
 
   return (
     <div
@@ -129,19 +162,14 @@ export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
         />
       )}
 
-      {/* ! One region, mounted for the life of the room. The prompt and the
-          ! waiting indicator are swapped in and out by Stage, so a region living
-          ! on either announces nothing when it is the one being mounted — AT
-          ! reports changes inside regions already in the accessibility tree.
-          ! This carries the utterance itself so a screen-reader user hears the
-          ! new question, which is the whole point of the requirement. */}
+      {/* ! Persistent announcer region */}
       <p
         data-announcer
         aria-live="polite"
         aria-atomic="true"
         className="sr-only"
       >
-        {announcement(state)}
+        {voice.announcement}
       </p>
 
       <main
@@ -153,15 +181,16 @@ export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
       >
         <Stage
           room={room}
+          voice={voice}
           onRetry={() => submitTurn(state.draft)}
           onLeave={onLeave}
         />
       </main>
 
-      {/* ! The composer survives a failure. Unmounting it froze the answer the
-          ! banner claimed to have saved: the user could neither revise it before
-          ! retrying nor do anything at all on a non-retryable 429. */}
-      {terminal || state.phase === 'waiting' ? null : (
+      {/* ! Composer is only rendered in text mode or after degradation */}
+      {terminal ||
+      state.phase === 'waiting' ||
+      voice.mode === 'voice' ? null : (
         <Composer
           draft={state.draft}
           disabled={state.failure ? !state.failure.retryable : false}
@@ -176,16 +205,11 @@ export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
         failed={state.endFailed}
         onDismiss={() => setEndDialogOpen(false)}
         onConfirm={async () => {
-          // ! The server decides. Transitioning first meant a failed end left
-          // ! the room asserting the interview was over when it was still ACTIVE.
           room.beginEnd();
           try {
             await onEnd?.();
             room.endSession();
           } catch (error) {
-            // ! A 409 is the end succeeding elsewhere, not failing. Reporting
-            // ! it as "could not be ended — it is still running" left the user
-            // ! retrying a session the server had already closed.
             if (error instanceof SessionOver) {
               room.endSession();
               return;
@@ -199,30 +223,14 @@ export function Room({ view, onSubmit, onEnd, onLeave }: RoomProps) {
   );
 }
 
-/**
- * What the room says out loud. Carries no pace or progress — the same rule the
- * visible room obeys (Pass 2 §5) — only which utterance is live now.
- */
-function announcement(state: ReturnType<typeof useRoom>['state']): string {
-  if (state.phase === 'waiting') return 'Interviewer is responding.';
-  if (state.phase === 'complete') {
-    return 'This interview is complete. Your report is being prepared.';
-  }
-  if (state.phase === 'failed') return 'This session ended unexpectedly.';
-  if (state.phase === 'expired') return 'This session has expired.';
-  if (!state.prompt) return '';
-
-  return state.prompt.isFollowUp
-    ? `Follow-up. ${state.prompt.content}`
-    : state.prompt.content;
-}
-
 function Stage({
   room,
+  voice,
   onRetry,
   onLeave,
 }: {
   room: ReturnType<typeof useRoom>;
+  voice: ReturnType<typeof useVoiceRoom>;
   onRetry: () => void;
   onLeave?: () => void;
 }) {
@@ -233,7 +241,13 @@ function Stage({
     state.phase === 'failed' ||
     state.phase === 'expired'
   ) {
-    return <TerminalState phase={state.phase} onLeave={onLeave} />;
+    return (
+      <TerminalState
+        phase={state.phase}
+        onLeave={onLeave}
+        isVoice={voice.mode === 'voice'}
+      />
+    );
   }
 
   if (state.phase === 'waiting') {
@@ -247,10 +261,7 @@ function Stage({
     />
   ) : null;
 
-  // ! A banner over a live room, not a replacement screen: the question stays
-  // ! lit and the composer below stays editable, so the failure is something
-  // ! that happened to the turn rather than a wall in front of the interview.
-  const banner = state.failure ? (
+  const failureBanner = state.failure ? (
     <FailureBanner
       failure={state.failure}
       onRetry={onRetry}
@@ -258,12 +269,78 @@ function Stage({
     />
   ) : null;
 
+  const suspendedBanner =
+    voice.mode === 'voice' && voice.playback.isSuspended ? (
+      <Banner
+        variant="info"
+        title="Audio playback suspended"
+        detail="Click to enable interviewer audio in this browser."
+        actions={
+          <Button variant="primary" onClick={voice.playback.resumeAudio}>
+            Enable audio
+          </Button>
+        }
+      />
+    ) : null;
+
+  const micErrorBanner =
+    voice.mode === 'voice' && voice.micError ? (
+      <Banner
+        variant="danger"
+        title="Microphone unavailable"
+        detail="Allow microphone access or reconnect your input device, then retry."
+        actions={
+          <>
+            <Button variant="primary" onClick={voice.retryMicrophone}>
+              Retry microphone
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => voice.continueInText('mic-unavailable')}
+            >
+              Continue in text
+            </Button>
+          </>
+        }
+      />
+    ) : null;
+
+  const degradationBanner =
+    voice.mode === 'text' && voice.degradationReason ? (
+      <Banner
+        variant="info"
+        title={
+          voice.degradationReason === 'mic-unavailable'
+            ? 'Microphone unavailable'
+            : 'Voice connection unavailable'
+        }
+        detail="Continuing in text mode. Your session and previous responses are intact."
+      />
+    ) : null;
+
+  const voiceStageComponent =
+    voice.mode === 'voice' && !voice.micError ? (
+      <div className="mt-8 flex justify-center">
+        <VoiceStage
+          state={voice.voiceStage}
+          transcriptOpen={state.transcriptOpen}
+          onInterrupt={voice.interrupt}
+          onToggleMute={voice.toggleMute}
+          onFinishAnswer={voice.finishAnswer}
+        />
+      </div>
+    ) : null;
+
   if (state.transcriptOpen) {
     return (
       <div className="grid w-full items-start gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(18.75rem,0.75fr)]">
         <div className="grid gap-6">
-          {banner}
+          {failureBanner}
+          {suspendedBanner}
+          {micErrorBanner}
+          {degradationBanner}
           {prompt}
+          {voiceStageComponent}
         </div>
         <TranscriptPanel
           turns={state.transcript}
@@ -275,8 +352,12 @@ function Stage({
 
   return (
     <div className="mx-auto grid w-full max-w-[55rem] gap-6">
-      {banner}
+      {failureBanner}
+      {suspendedBanner}
+      {micErrorBanner}
+      {degradationBanner}
       {prompt}
+      {voiceStageComponent}
     </div>
   );
 }

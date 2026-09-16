@@ -37,7 +37,7 @@ describe('Room — taking a turn', () => {
       isCompleted: false,
     });
 
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
     await answer('Write-through with a short TTL.');
 
     expect(onSubmit).toHaveBeenCalledWith('Write-through with a short TTL.');
@@ -64,7 +64,7 @@ describe('Room — taking a turn', () => {
       }),
     );
 
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
     await answer('An answer.');
 
     expect(screen.getByText('Interviewer is responding')).toBeInTheDocument();
@@ -85,7 +85,9 @@ describe('Room — taking a turn', () => {
       const onSubmit = vi
         .fn()
         .mockRejectedValue(new TurnFailed(toFailure(status)!));
-      const { unmount } = render(<Room view={view} onSubmit={onSubmit} />);
+      const { unmount } = render(
+        <Room initialMode="text" view={view} onSubmit={onSubmit} />,
+      );
 
       await answer('Write-through with a short TTL.');
 
@@ -124,7 +126,7 @@ describe('Room — taking a turn', () => {
         isCompleted: false,
       });
 
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
     await answer('First attempt.');
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
 
@@ -139,7 +141,7 @@ describe('Room — taking a turn', () => {
 
   it('withholds retry when the quota is gone, without counting down', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new TurnFailed(toFailure(429)!));
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
     await answer('An answer.');
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
@@ -157,7 +159,7 @@ describe('Room — taking a turn', () => {
     // stayed mounted with a live Submit, so ⌘↵ and the button both reached the
     // exhausted provider anyway — the lockout was decoration.
     const onSubmit = vi.fn().mockRejectedValue(new TurnFailed(toFailure(429)!));
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
     await answer('An answer.');
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
@@ -180,7 +182,9 @@ describe('Room — taking a turn', () => {
       const onSubmit = vi
         .fn()
         .mockRejectedValue(new TurnFailed(toFailure(status)!));
-      const { unmount } = render(<Room view={view} onSubmit={onSubmit} />);
+      const { unmount } = render(
+        <Room initialMode="text" view={view} onSubmit={onSubmit} />,
+      );
 
       await answer('An answer.');
       await waitFor(() =>
@@ -201,7 +205,7 @@ describe('Room — taking a turn', () => {
     // told the user the interviewer was "temporarily unavailable" and offered a
     // Retry that could only 409 again.
     const onSubmit = vi.fn().mockRejectedValue(new SessionOver());
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
     await answer('An answer.');
 
@@ -227,7 +231,7 @@ describe('Room — taking a turn', () => {
     // room down mid-interview — losing the answer the user had just written,
     // which is the one outcome the failure handling exists to prevent.
     const onSubmit = vi.fn().mockResolvedValue(undefined);
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
 
     await answer('Write-through with a short TTL.');
 
@@ -247,7 +251,7 @@ describe('Room — taking a turn', () => {
       .fn()
       .mockResolvedValue({ prompt: null, isCompleted: true });
 
-    render(<Room view={view} onSubmit={onSubmit} />);
+    render(<Room initialMode="text" view={view} onSubmit={onSubmit} />);
     await answer('Final answer.');
 
     await waitFor(() =>
@@ -260,7 +264,7 @@ describe('Room — taking a turn', () => {
 
   it('stays live when the server refuses to end the session', async () => {
     const onEnd = vi.fn().mockRejectedValue(new Error('Failed to end session'));
-    render(<Room view={view} onEnd={onEnd} />);
+    render(<Room initialMode="text" view={view} onEnd={onEnd} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
@@ -276,7 +280,7 @@ describe('Room — taking a turn', () => {
 
   it('goes terminal once the server agrees the session is over', async () => {
     const onEnd = vi.fn().mockResolvedValue(undefined);
-    render(<Room view={view} onEnd={onEnd} />);
+    render(<Room initialMode="text" view={view} onEnd={onEnd} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));

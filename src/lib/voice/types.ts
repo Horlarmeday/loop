@@ -11,6 +11,8 @@ export interface VoiceSessionConfig {
   voice?: string;
   onEvent: (event: VoiceEvent) => void;
   sessionId?: string;
+  apiKey?: string;
+  token?: string;
 }
 
 export interface VoiceSessionMetrics {

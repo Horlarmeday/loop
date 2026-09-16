@@ -140,6 +140,54 @@ export function useRoom(view: RoomView) {
     [],
   );
 
+  const appendVoiceTurn = useCallback(
+    ({
+      userContent,
+      assistantContent,
+      nextPrompt,
+      isCompleted,
+    }: {
+      userContent?: string;
+      assistantContent?: string;
+      nextPrompt?: { content: string; isFollowUp: boolean } | null;
+      isCompleted?: boolean;
+    }) => {
+      setState((prev) => ({
+        ...prev,
+        phase: isCompleted ? 'complete' : prev.phase,
+        prompt:
+          nextPrompt !== undefined
+            ? nextPrompt
+            : assistantContent
+              ? { content: assistantContent, isFollowUp: true }
+              : prev.prompt,
+        transcript: [
+          ...prev.transcript,
+          ...(userContent
+            ? [
+                {
+                  id: `local-${crypto.randomUUID()}`,
+                  role: 'YOU' as const,
+                  content: userContent,
+                },
+              ]
+            : []),
+          ...(assistantContent
+            ? [
+                {
+                  id: `local-${crypto.randomUUID()}`,
+                  role: 'INTERVIEWER' as const,
+                  content: assistantContent,
+                },
+              ]
+            : []),
+        ],
+        failure: null,
+      }));
+    },
+    [],
+  );
+
   const failTurn = useCallback((failure: RoomFailure) => {
     // ! Back to answering with the draft intact, not to a dead end.
     setState((prev) => ({ ...prev, phase: 'answering', failure }));
@@ -177,6 +225,7 @@ export function useRoom(view: RoomView) {
     setEndDialogOpen,
     beginTurn,
     completeTurn,
+    appendVoiceTurn,
     failTurn,
     beginEnd,
     endSession,

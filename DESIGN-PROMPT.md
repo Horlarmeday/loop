@@ -10,6 +10,7 @@
 > | 2 | #6 | Interview room (text) | Delivered → `designs/interview-room.html`, shipped as `/interview/[id]` |
 > | 3 | #32 | Session setup — the doorway into the room | Delivered → `designs/start-interview.html`, shipped as `/` |
 > | 4 | #11 | Next-action dashboard, proficiency map, interview history | Not yet run |
+> | 5 | #13 | Voice interview room — mic, playback, interruption, listening indicator | Ready to run |
 
 ---
 
@@ -979,3 +980,252 @@ Additionally:
 - Charts were authored for the dark ground, verified side by side in both themes.
 - It is recognisably the same product as the room and the doorway, built from the
   foundation's tokens rather than beside them.
+
+---
+
+# Pass 5 — Voice Interview Room (issue #13)
+
+> Prompt for Open Design, covering GitHub issue #13 — *Voice interview room: mic,
+> playback, interruption, listening indicator*.
+> Reads on top of Pass 1's foundation (`designs/loop-visual-foundation.html`), Pass 2's
+> delivered room (`designs/interview-room.html`), and Pass 3's doorway
+> (`designs/start-interview.html`). Sources: `DESIGN.md` §1 (register), §3 (dark room),
+> §5 (interview screen: focused dark room, lit question, subtle audio-reactive element),
+> §7 (semantics: practice, partial, resumable) · `docs/adr/0004` (articulation first) ·
+> `docs/adr/0005` (voice-first interviewer; no feedback) · `docs/adr/0007` (provider
+> routing: Gemini Live speech-to-speech) · `docs/adr/0009` (practice mode) ·
+> `docs/adr/0010` (abandoned sessions: 3m drop vs 30m sweep) · `docs/adr/0013`
+> (design-first via Open Design).
+
+## 1. What to design
+
+The screen where an interview happens, in **voice mode**. One full-viewport room, in the
+states listed in §9. This is the counterpart to Pass 2's text room: it shares the exact
+same room architecture and chrome, but replaces the text composer `<textarea>` with a
+**voice interaction stage** driven by microphone input, realtime audio playback, and an
+audio-reactive listening indicator.
+
+**Build from the delivered system.** `designs/loop-visual-foundation.html` is the
+Graphite / Cobalt foundation — tokens, type scale, buttons, dialog, markers, dialogue
+register, and the initial `.listen` audio-reactive primitive. `designs/interview-room.html`
+is the text room this screen evolves from. Use their custom properties and primitives. Do
+not introduce new tokens, a new accent, or a second type scale. If the voice room
+genuinely needs something the system lacks, add it in the system's idiom and say so
+explicitly in a note.
+
+The foundation already contains a `.focus-room` sketch and a component-scale `.listen`
+equalizer at 136px inside a proof sheet (`designs/loop-visual-foundation.html:28,30`).
+**That sketch is a starting point, not the answer.** Your job is to translate that
+primitive into a full-viewport voice experience that feels calm, focused, and alive
+without ever becoming noisy or decorative.
+
+## 2. Why this screen is the hardest in the product
+
+**This is the slice that proves or breaks Loop's central premise.** It is where the
+week-3 milestone lands: *"I used Loop to prepare for a real interview."*
+
+`docs/adr/0004` established that the core skill Loop trains is **articulation under
+pressure** — explaining a known concept in ~90 seconds with tradeoffs named unprompted.
+Typing an answer permits editing, pausing, and backspacing; speaking does not. Voice is the
+only mode that tests the actual skill under authentic interview conditions.
+
+**It has the least content in the product and therefore depends most entirely on feel.**
+Like the text room, it shows no feedback, no score, no hints, no progress. But in voice
+mode there is not even a text composer to anchor the lower half of the screen.
+Whether near-emptiness reads as **calm focus** or as a **dead page** is nothing but design.
+Per `docs/adr/0013`, this is the highest-attention screen in the product. Treat the
+emptiness as the material you are sculpting.
+
+## 3. The composition, decided
+
+These are settled. Do not re-open them; design within them.
+
+**The room is the whole viewport.** Not a modal, not a card in a dashboard shell.
+Minimal chrome, dark-ground by default (`[data-theme="dark"]`).
+
+**The question is lit.** The question remains the central anchor of the room. When a probe
+arrives, the new probe replaces the previous question (same single-utterance model as Pass 2)
+while the interviewer speaks it.
+
+**One prompt at a time.** There is no scrolling message thread, no audio waveforms stacked
+like voice memos, and no chat bubbles. The interviewer is a spoken voice in the room, not a
+voice note in WhatsApp.
+
+**Header matches Pass 2.** Wordmark (`Loop`), quiet session context (`System design · Big tech · Standard`),
+transcript toggle, and the persistent `End` button.
+
+## 4. The listening indicator — the one permitted signal
+
+The interview screen shows no feedback, no hints, no score, no progress (`docs/adr/0005`).
+
+**Why one signal is permitted:** Voice silence is ambiguous in a way text silence is not.
+A candidate who has just finished speaking into a mic and hears nothing cannot tell whether
+the system is considering their answer, dropped the connection, or failed entirely. So one
+signal is permitted: an **audio-reactive element conveying system state** — that it is
+listening, that it heard, that it is speaking.
+
+**The boundary you must never cross:** It conveys system state only, never judgement of the
+answer. It carries no correctness hint, no sentiment animation, no nodding or shaking,
+no encouragement, and no color shift based on answer quality. The moment the indicator
+implies anything about how well the user answered, the product's premise breaks.
+
+The indicator must express five distinct physical lifecycle states:
+
+1. **Interviewer speaking**: The interviewer's synthesized voice is actively playing.
+   The indicator conveys incoming speech cadence / presence.
+2. **Candidate speaking**: The candidate is talking into the mic. The indicator responds
+   subtly to candidate audio energy, proving the mic is hot and hearing them.
+3. **The deliberate pause (700–1200ms)**: The candidate has stopped speaking. Before the
+   interviewer responds, the system injects a configurable pause (`docs/adr/0005`, Issue #13).
+   This reads as thoughtful human consideration rather than robotic ping-pong, and masks
+   model latency jitter. The indicator must show a calm "holding / reflecting" state — not a
+   frantic spinning loading spinner.
+4. **Interruption mid-answer**: The candidate speaks while the interviewer is talking.
+   The interviewer's audio stops instantly, and the indicator snaps cleanly from interviewer
+   playback to candidate listening.
+5. **Muted / idle**: The candidate has muted their mic. Unmistakable, quiet muted state
+   with a hotkey hint (`Space` or `M`).
+
+## 5. The fallback — provider kill-switch and degradation to text
+
+Per `docs/adr/0005` and `docs/adr/0007`, the voice path connects directly to Gemini Live
+speech-to-speech, with text-over-HTTP as the guaranteed fallback. Issue #13's acceptance
+criteria includes: **"Provider kill-switch test passes: the session continues in text mode."**
+
+If WebRTC / WebSocket transport drops or audio hardware disconnects mid-interview:
+- The session **must not be dropped or lost**.
+- The voice stage morphs cleanly into Pass 2's text composer (`textarea` + `Submit ⌘↵`).
+- A calm banner notifies the candidate: *"Voice connection unavailable · Continuing in text mode"*.
+- The question and interview progress remain intact.
+
+## 6. Transcript — hidden by default
+
+Same rule as Pass 2, and for the same reason (`docs/adr/0004`):
+Reading your own transcribed words while speaking invites self-correction that a real
+interview does not permit. Articulation under pressure is the skill being trained.
+The transcript toggle exists as an escape hatch; the default remains closed.
+
+When toggled open during a voice session, it renders the conversation reference panel
+(reusing Pass 2's transcript styling) without hijacking focus or interrupting the live audio.
+
+## 7. What must never appear
+
+Absent, not merely styled down. If it can be reached for later, it is wrong:
+
+- **Any correctness or quality signal** — no sentiment pulse, no green/amber/red color
+  coding, no "great point!" or positive reinforcement.
+- **A progress bar, a question counter, a turn counter, a timer, or anything implying pace.**
+  The turn cap and probe budget exist in the state machine and must never be visible or
+  inferable. Do not render elapsed call timers (`00:38`), countdown clocks, or segment dots.
+- **AI avatar, 3D face, animated lips, glowing sci-fi orb, or assistant mascot.** Loop is
+  a calibrated measuring instrument, not a toy.
+- **Waveform clutter.** Do not turn the room into an audio workstation (no multi-track
+  timelines or scrubbers).
+- **Encouraging micro-copy** of any kind.
+- **System difficulty value (1–5)**.
+
+## 8. Tone inside the room
+
+Instrument shell, human in the voice.
+
+The chrome, buttons, indicators, and dialogs are cold Graphite / Cobalt: neutral, precise,
+measured. The warmth in the room comes exclusively through the interviewer's spoken persona
+in candidate headphones — a realistic, polite, rigorous interviewer.
+
+## 9. States to deliver
+
+Deliver as **one page containing all twelve states**, dark and light, at desktop and
+~400px mobile, **each with a visible caption naming it**:
+
+**a. Room ready / Interviewer speaking question.** The session begins. The initial question
+is lit on screen; the interviewer is speaking it out loud. The indicator shows interviewer
+audio playback activity.
+
+**b. Candidate answering (speaking).** The question is lit. Candidate is speaking into
+their mic. The indicator is actively responsive to user voice input.
+
+**c. The deliberate pause (700–1200ms).** Candidate finished speaking. The system holds its
+deliberate pause before the interviewer replies. The indicator conveys steady, thoughtful
+presence — calm, not frozen.
+
+**d. Interviewer probe / follow-up.** The interviewer is speaking a probe. The lit prompt
+has transitioned to the follow-up text with a quiet `FOLLOW-UP` eyebrow; the referent is
+gone per Pass 2 §3.
+
+**e. Interruption mid-answer.** The candidate has cut in while the interviewer was speaking.
+The interviewer's playback has cut off, and the indicator instantly shows candidate speech
+active.
+
+**f. Mic muted.** Candidate has muted their mic. Clear, calm muted badge / indicator with
+keyboard hint to resume (`Press Space or M to unmute`).
+
+**g. Transcript open.** The live voice room with the transcript reference drawer / side
+panel toggled open, displaying previous turns while the current turn remains active.
+
+**h. Practice voice room.** A voice interview running in Practice mode (`docs/adr/0009`).
+Identical to (b) with the quiet, persistent `.marker.practice` ("Practice · Excluded from
+Readiness Verdict") visible in the header.
+
+**i. Degraded to text mode (kill-switch / voice loss).** Voice transport failed or provider
+errored mid-session. The room has seamlessly transitioned to the Pass 2 text composer
+(`textarea` + `Submit ⌘↵`), with a non-alarming banner stating the session continues in
+text mode without data loss.
+
+**j. Audio hardware / permission error.** Microphone access denied by browser or input
+device disconnected. A clear, actionable error banner with retry and check permissions
+action, without breaking room composition.
+
+**k. Ending — confirmation dialog.** Candidate clicks `End`. Modal dialog confirms
+irreversible ending using the exact Pass 2 copy:
+> **End this session?**
+> This interview will be evaluated as partial and excluded from the readiness verdict.
+> `[Keep working]` `[End session]`
+
+**l. Interview complete.** The machine reached its turn cap or the candidate ended the
+session. Both look identical. Copy in the established register:
+> This interview is complete.
+> Your report is being prepared.
+
+## 10. Accessibility and interaction
+
+- **Full keyboard operability:**
+  - `Space` or `M`: Mute / unmute microphone.
+  - `I` or `Space` (when interviewer is speaking): Manual interrupt hotkey as an accessible
+    fallback to natural voice barge-in.
+  - `T`: Toggle transcript open / closed.
+  - `Esc`: Close transcript or close ending dialog.
+- **Visible focus:** Every interactive control carries the foundation's two-layer focus
+  ring (`--color-focus`).
+- **Live region announcements:** Question and follow-up updates announced via
+  `aria-live="polite"` with `aria-atomic="true"`.
+- **Form pairing:** All buttons and interactive controls strictly paired with labels and
+  ARIA attributes (`aria-label`, `aria-pressed`, `role="switch"`).
+- **Reduced motion:** Under `prefers-reduced-motion: reduce`, all reactive audio animations
+  fall back to static, steady bars or clean opacity steps.
+- **WCAG AA contrast:** Verified on dark and light grounds for all text and UI boundaries.
+
+## 11. Technical output constraints
+
+Same technical constraints as Passes 1–4:
+- Plain semantic HTML + CSS. No external library dependencies, no runtime CSS-in-JS.
+- Target stack: Next.js 16 / React 19 / Tailwind CSS v4.
+- **Consume foundation tokens; do not redefine them.** Use the custom properties from
+  `designs/loop-visual-foundation.html`. Not one raw hex literal in component styling.
+- Deliver as **one page containing all twelve states** (§9 a–l), **each with a visible
+  caption naming it**, dark and light modes, ready to judge as a cohesive whole.
+- Where states imply transitions (audio-reactive modulation, deliberate pause easing,
+  barge-in cutoff, text degradation slide-in), describe the intended timing and motion curve
+  in CSS notes. Do not build complex JS mock engines.
+
+## 12. How I will judge this
+
+- **The room feels calm, focused, and alive — not like a dead page.** This is the whole
+  challenge of the voice room and it is a judgement call.
+- The question is unmistakably lit and present as the intellectual anchor.
+- The listening indicator conveys system state with precision, and carries **zero** implied
+  judgement, score, or feedback.
+- Interruption and the deliberate pause have clear, natural visual expressions.
+- The degradation to text mode feels like a robust feature, not a catastrophic crash.
+- Nothing on screen implies turn count, pace, elapsed time, or performance.
+- Recognisably the same product as the text room and doorway, built strictly from the
+  Graphite / Cobalt tokens.

@@ -1,3 +1,4 @@
+import type { Message, Session } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getModel } from '@/lib/model';
 import { calculateCostUsd } from '@/lib/model/pricing';
@@ -864,5 +865,174 @@ export async function getSessionWithConfig(sessionId: string, userId: string) {
   return {
     ...session,
     config: parsedConfig,
+  };
+}
+
+export interface RecordSpokenTurnOpts {
+  sessionId: string;
+  userId: string;
+  userContent?: string;
+  interviewerContent?: string;
+}
+
+export interface RecordSpokenTurnResult {
+  isCompleted: boolean;
+  userMessage: Message | null;
+  interviewerMessage: Message | null;
+  session: Session;
+}
+
+/**
+ * Persists an already-completed spoken turn from Gemini Live to Postgres.
+ * Advances state and message history without invoking the text interviewer LLM.
+ */
+export async function recordSpokenTurn(
+  opts: RecordSpokenTurnOpts,
+): Promise<RecordSpokenTurnResult> {
+  const userContent = opts.userContent?.trim() || '';
+  const interviewerContent = opts.interviewerContent?.trim() || '';
+
+  if (!userContent && !interviewerContent) {
+    throw new SessionError('EMPTY_CONTENT', 'Turn content cannot be empty');
+  }
+
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+    include: {
+      messages: {
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.status !== 'ACTIVE') {
+    throw new SessionError(
+      'NOT_ACTIVE',
+      `Cannot record turn on ${session.status} session`,
+    );
+  }
+
+  const config = parseSessionConfig(session.config);
+
+  let state: InterviewState;
+  const parsedState = parseInterviewState(session.state);
+  if (parsedState) {
+    state = parsedState;
+  } else {
+    const questionPool = await resolveRehydrationQuestionPool(
+      config.topic,
+      session.messages,
+    );
+    state = rehydrateInterviewState({
+      config,
+      messages: session.messages,
+      seedQuestions: questionPool,
+      sessionStatus: session.status,
+    });
+  }
+
+  const answeredConceptId = state.currentQuestion.conceptId;
+
+  if (userContent) {
+    state = next(state, { type: 'CANDIDATE_ANSWER', content: userContent });
+  }
+
+  if (interviewerContent && !state.isCompleted) {
+    state = next(state, {
+      type: 'INTERVIEWER_PROBE',
+      content: interviewerContent,
+    });
+  }
+
+  const isCompleted =
+    state.isCompleted ||
+    state.phase === 'SCORING' ||
+    state.turnCount >= state.config.turnCap;
+
+  if (isCompleted && !state.isCompleted) {
+    state = next(state, { type: 'FINISH', reason: 'TURN_CAP_REACHED' });
+  }
+
+  const txWrites = [];
+
+  if (userContent) {
+    txWrites.push(
+      prisma.message.create({
+        data: {
+          sessionId: session.id,
+          userId: opts.userId,
+          role: 'USER',
+          content: userContent,
+          conceptId: answeredConceptId,
+          tokensIn: 0,
+          tokensOut: 0,
+        },
+      }),
+    );
+  }
+
+  if (interviewerContent) {
+    txWrites.push(
+      prisma.message.create({
+        data: {
+          sessionId: session.id,
+          userId: opts.userId,
+          role: 'ASSISTANT',
+          content: interviewerContent,
+          conceptId: answeredConceptId,
+          provider: 'gemini',
+          model: 'gemini-3.8-live',
+          tokensIn: 0,
+          tokensOut: 0,
+        },
+      }),
+    );
+  }
+
+  txWrites.push(
+    prisma.session.update({
+      where: { id: session.id, status: 'ACTIVE' },
+      data: {
+        status: isCompleted ? 'COMPLETED' : 'ACTIVE',
+        endedAt: isCompleted ? new Date() : null,
+        state: {
+          ...state,
+          ...(isCompleted
+            ? {
+                answerCount: countAnswers(
+                  session.messages,
+                  userContent ? 1 : 0,
+                ),
+              }
+            : {}),
+        } as object,
+      },
+    }),
+  );
+
+  const results = await prisma.$transaction(txWrites);
+  let idx = 0;
+  const userMsg = userContent ? (results[idx++] as Message) : null;
+  const interviewerMsg = interviewerContent
+    ? (results[idx++] as Message)
+    : null;
+  const updatedSession = results[idx] as Session;
+
+  return {
+    isCompleted,
+    userMessage: userMsg,
+    interviewerMessage: interviewerMsg,
+    session: updatedSession,
   };
 }
