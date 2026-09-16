@@ -31,7 +31,7 @@ const eslintConfig = defineConfig([
             {
               group: VENDOR_SDK_PATTERNS,
               message:
-                'Vendor model SDKs may only be imported inside src/lib/model/providers. Import getModel from @/lib/model instead.',
+                'Vendor model SDKs may only be imported inside src/lib/model/providers or src/lib/voice/providers. Import getModel from @/lib/model or createVoiceSession from @/lib/voice instead.',
             },
           ],
         },
@@ -39,7 +39,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ['src/lib/model/providers/**'],
+    files: ['src/lib/model/providers/**', 'src/lib/voice/providers/**'],
     rules: {
       'no-restricted-imports': 'off',
     },
