@@ -17,7 +17,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const parseResult = sessionConfigInputSchema.safeParse(body);
+  const rawBody = (body && typeof body === 'object' ? body : {}) as Record<
+    string,
+    unknown
+  >;
+  const rawMode = rawBody.mode === 'VOICE' ? 'VOICE' : 'TEXT';
+  const configInput = { ...rawBody };
+  delete configInput.mode;
+
+  const parseResult = sessionConfigInputSchema.safeParse(configInput);
   if (!parseResult.success) {
     return NextResponse.json(
       {
@@ -34,6 +42,7 @@ export async function POST(request: Request) {
     const result = await createInterviewSession({
       userId: user.id,
       input: parseResult.data,
+      mode: rawMode,
       signal: request.signal,
     });
 
@@ -41,6 +50,7 @@ export async function POST(request: Request) {
       {
         sessionId: result.session.id,
         status: result.session.status,
+        mode: result.session.mode,
         config: result.session.config,
         tokensIn: result.session.tokensIn,
         tokensOut: result.session.tokensOut,

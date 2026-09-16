@@ -571,4 +571,91 @@ describe('Interview State Machine (Pure Reducer)', () => {
       expect(parseInterviewState(valid)?.answerCount).toBeUndefined();
     });
   });
+
+  describe('ABANDON event', () => {
+    it('ABANDON from ASKING → SCORING with completionReason ABANDONED', () => {
+      const state = initInterviewState({
+        config: mockConfig,
+        initialQuestion: q1,
+      });
+
+      const abandoned = next(state, { type: 'ABANDON' });
+
+      expect(abandoned.phase).toBe('SCORING');
+      expect(abandoned.isCompleted).toBe(true);
+      expect(abandoned.completionReason).toBe('ABANDONED');
+    });
+
+    it('ABANDON from ANSWERED → SCORING with completionReason ABANDONED', () => {
+      let state = initInterviewState({
+        config: mockConfig,
+        initialQuestion: q1,
+      });
+
+      state = next(state, {
+        type: 'CANDIDATE_ANSWER',
+        content: 'Answer',
+      });
+
+      const abandoned = next(state, { type: 'ABANDON' });
+
+      expect(abandoned.phase).toBe('SCORING');
+      expect(abandoned.isCompleted).toBe(true);
+      expect(abandoned.completionReason).toBe('ABANDONED');
+    });
+
+    it('ABANDON from PROBING → SCORING with completionReason ABANDONED', () => {
+      let state = initInterviewState({
+        config: mockConfig,
+        initialQuestion: q1,
+      });
+
+      state = next(state, {
+        type: 'CANDIDATE_ANSWER',
+        content: 'Answer',
+      });
+
+      state = next(state, {
+        type: 'INTERVIEWER_PROBE',
+        content: 'Probe',
+      });
+
+      const abandoned = next(state, { type: 'ABANDON' });
+
+      expect(abandoned.phase).toBe('SCORING');
+      expect(abandoned.isCompleted).toBe(true);
+      expect(abandoned.completionReason).toBe('ABANDONED');
+    });
+
+    it('ABANDON on already-completed state → returns same state (idempotent)', () => {
+      const state = initInterviewState({
+        config: mockConfig,
+        initialQuestion: q1,
+      });
+
+      const finished = next(state, { type: 'FINISH', reason: 'MANUAL_END' });
+      const abandoned = next(finished, { type: 'ABANDON' });
+
+      expect(abandoned).toEqual(finished);
+    });
+
+    it('ABANDON preserves turnCount and other state fields', () => {
+      let state = initInterviewState({
+        config: mockConfig,
+        initialQuestion: q1,
+      });
+
+      state = next(state, {
+        type: 'CANDIDATE_ANSWER',
+        content: 'Answer',
+      });
+
+      const abandoned = next(state, { type: 'ABANDON' });
+
+      expect(abandoned.turnCount).toBe(state.turnCount);
+      expect(abandoned.probesCount).toBe(state.probesCount);
+      expect(abandoned.questionIndex).toBe(state.questionIndex);
+      expect(abandoned.currentQuestion).toEqual(state.currentQuestion);
+    });
+  });
 });

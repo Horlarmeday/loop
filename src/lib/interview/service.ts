@@ -42,6 +42,7 @@ export interface CreateInterviewSessionResult {
     userId: string;
     type: string;
     status: string;
+    mode: string;
     tokensIn: number;
     tokensOut: number;
     costUsd: number;
@@ -107,9 +108,11 @@ export interface AdvanceInterviewSessionResult {
 export async function createInterviewSession(opts: {
   userId: string;
   input: SessionConfigInput;
+  mode?: 'TEXT' | 'VOICE';
   signal?: AbortSignal;
 }): Promise<CreateInterviewSessionResult> {
   const config = createSessionConfig(opts.input);
+  const mode = opts.mode ?? 'TEXT';
   const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
   const signal = opts.signal
     ? AbortSignal.any([opts.signal, timeout])
@@ -147,6 +150,7 @@ export async function createInterviewSession(opts: {
       userId: opts.userId,
       type: 'INTERVIEW',
       status: 'ACTIVE',
+      mode,
       config: config as object,
       state: initialState as object,
       practice: config.practice,
@@ -1005,6 +1009,7 @@ export async function recordSpokenTurn(
       where: { id: session.id, status: 'ACTIVE' },
       data: {
         status: isCompleted ? 'COMPLETED' : 'ACTIVE',
+        transportLostAt: null,
         endedAt: isCompleted ? new Date() : null,
         state: {
           ...state,
@@ -1036,3 +1041,208 @@ export async function recordSpokenTurn(
     session: updatedSession,
   };
 }
+
+/**
+ * Ensures an active session has mode stamped as VOICE and clears any transportLostAt.
+ * Used when a client connects to the voice room.
+ */
+export async function ensureVoiceSession(opts: {
+  sessionId: string;
+  userId: string;
+}): Promise<Session> {
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.status !== 'ACTIVE') {
+    throw new SessionError('NOT_ACTIVE', 'Session is not active');
+  }
+
+  return prisma.session.update({
+    where: { id: session.id },
+    data: {
+      mode: 'VOICE',
+      transportLostAt: null,
+    },
+  });
+}
+
+/**
+ * Records transport loss timestamp for an active voice interview session.
+ * Called by the voice client when WebSocket connection drops.
+ * Idempotent: updates transportLostAt to the provided/current time.
+ */
+export async function recordTransportLoss(opts: {
+  sessionId: string;
+  userId: string;
+  lostAt?: Date;
+}): Promise<{ sessionId: string; transportLostAt: Date }> {
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.mode !== 'VOICE') {
+    throw new SessionError(
+      'INVALID_MODE',
+      `Cannot record transport loss for ${session.mode} session`,
+    );
+  }
+
+  if (session.status !== 'ACTIVE') {
+    throw new SessionError(
+      'NOT_ACTIVE',
+      `Cannot record transport loss on ${session.status} session`,
+    );
+  }
+
+  const lostAt = opts.lostAt ?? new Date();
+
+  await prisma.session.update({
+    where: { id: session.id },
+    data: { transportLostAt: lostAt },
+  });
+
+  return { sessionId: session.id, transportLostAt: lostAt };
+}
+
+export interface ResumeInterviewSessionResult {
+  session: {
+    id: string;
+    userId: string;
+    type: string;
+    status: string;
+    mode: string;
+    resumable: boolean;
+    config: SessionConfig;
+    state: InterviewState;
+  };
+  messages: Array<{
+    id: string;
+    role: string;
+    content: string;
+    conceptId: string | null;
+    createdAt: Date;
+  }>;
+}
+
+/**
+ * Resumes an abandoned voice interview session ([[adr-0010]]).
+ *
+ * Validates:
+ * - Session must exist and belong to user
+ * - Session status must be ABANDONED and resumable must be true
+ *
+ * Action:
+ * - Flips status to ACTIVE, clears transportLostAt, sets resumable to false
+ * - Rehydrates interview state from session.state or messages
+ * - Clears any pending/completed ReportJob and partial Report so session can complete cleanly
+ * - Returns the active session state and existing transcript
+ */
+export async function resumeInterviewSession(opts: {
+  sessionId: string;
+  userId: string;
+}): Promise<ResumeInterviewSessionResult> {
+  const session = await prisma.session.findUnique({
+    where: { id: opts.sessionId },
+    include: {
+      messages: { orderBy: { createdAt: 'asc' } },
+    },
+  });
+
+  if (!session) {
+    throw new SessionError(
+      'NOT_FOUND',
+      `Session '${opts.sessionId}' not found`,
+    );
+  }
+
+  if (session.userId !== opts.userId) {
+    throw new SessionError('FORBIDDEN', 'Unauthorized access to session');
+  }
+
+  if (session.status !== 'ABANDONED' || !session.resumable) {
+    throw new SessionError(
+      'NOT_RESUMABLE',
+      `Session '${opts.sessionId}' cannot be resumed (status: ${session.status}, resumable: ${session.resumable})`,
+    );
+  }
+
+  const config = parseSessionConfig(session.config);
+  const parsedState = parseInterviewState(session.state);
+  // Reconstruct active state: if stored state was marked completed (e.g. by ABANDON),
+  // rehydrate from transcript messages to preserve the exact mid-interview phase (ASKING, PROBING, etc.)
+  const activeState =
+    parsedState && !parsedState.isCompleted && parsedState.phase !== 'SCORING'
+      ? parsedState
+      : rehydrateInterviewState({
+          config,
+          messages: session.messages,
+          seedQuestions: await resolveRehydrationQuestionPool(
+            config.topic,
+            session.messages,
+          ),
+          sessionStatus: 'ACTIVE',
+        });
+
+  const [updatedSession] = await prisma.$transaction([
+    prisma.session.update({
+      where: { id: session.id },
+      data: {
+        status: 'ACTIVE',
+        transportLostAt: null,
+        resumable: false,
+        endedAt: null,
+        state: activeState as object,
+      },
+    }),
+    prisma.reportJob.deleteMany({
+      where: { sessionId: session.id },
+    }),
+    prisma.report.deleteMany({
+      where: { sessionId: session.id },
+    }),
+  ]);
+
+  return {
+    session: {
+      id: updatedSession.id,
+      userId: updatedSession.userId,
+      type: updatedSession.type,
+      status: updatedSession.status,
+      mode: updatedSession.mode,
+      resumable: updatedSession.resumable,
+      config,
+      state: activeState,
+    },
+    messages: session.messages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      conceptId: m.conceptId,
+      createdAt: m.createdAt,
+    })),
+  };
+}
+

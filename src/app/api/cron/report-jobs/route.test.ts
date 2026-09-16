@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sweepReportJobsMock = vi.fn();
+const sweepAbandonedSessionsMock = vi.fn();
 
 vi.mock('@/lib/evaluator', () => ({
   sweepReportJobs: sweepReportJobsMock,
+}));
+
+vi.mock('@/lib/session/sweep', () => ({
+  sweepAbandonedSessions: sweepAbandonedSessionsMock,
 }));
 
 const { GET, POST } = await import('./route');
@@ -12,9 +17,19 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.CRON_SECRET;
+    sweepAbandonedSessionsMock.mockResolvedValue({
+      sweptCount: 0,
+      evaluatedCount: 0,
+      errors: [],
+    });
   });
 
   it('allows execution when CRON_SECRET is not configured (dev mode)', async () => {
+    sweepAbandonedSessionsMock.mockResolvedValue({
+      sweptCount: 1,
+      evaluatedCount: 1,
+      errors: [],
+    });
     sweepReportJobsMock.mockResolvedValue({
       sweptCount: 2,
       completedCount: 2,
@@ -28,6 +43,18 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.swept).toBe(2);
+    expect(body.abandoned).toEqual({
+      swept: 1,
+      evaluated: 1,
+      errors: [],
+    });
+    expect(body.reports).toEqual({
+      swept: 2,
+      completed: 2,
+      failed: 0,
+      errors: [],
+    });
+    expect(sweepAbandonedSessionsMock).toHaveBeenCalled();
     expect(sweepReportJobsMock).toHaveBeenCalled();
   });
 
@@ -39,6 +66,7 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error).toBe('Unauthorized');
+    expect(sweepAbandonedSessionsMock).not.toHaveBeenCalled();
     expect(sweepReportJobsMock).not.toHaveBeenCalled();
   });
 
@@ -64,6 +92,8 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.swept).toBe(1);
+    expect(sweepAbandonedSessionsMock).toHaveBeenCalled();
+    expect(sweepReportJobsMock).toHaveBeenCalled();
   });
 
   it('rejects with 401 in production when CRON_SECRET is not configured', async () => {
@@ -100,8 +130,8 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
     expect(sweepReportJobsMock).not.toHaveBeenCalled();
   });
 
-  it('masks internal error when sweepReportJobs throws', async () => {
-    sweepReportJobsMock.mockRejectedValue(
+  it('masks internal error when sweep throws', async () => {
+    sweepAbandonedSessionsMock.mockRejectedValue(
       new Error('database connection pool exhausted: secret_pw'),
     );
 
@@ -109,7 +139,7 @@ describe('/api/cron/report-jobs (Tier-1)', () => {
 
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe('Failed to execute report job sweep');
+    expect(body.error).toBe('Failed to execute cron sweep');
     expect(JSON.stringify(body)).not.toContain('secret_pw');
   });
 });

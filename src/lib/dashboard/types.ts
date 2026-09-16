@@ -108,6 +108,7 @@ export interface HistorySessionItem {
   dateLabel: string;
   durationMinutes: number;
   sessionClass: 'normal' | 'practice' | 'partial';
+  resumable?: boolean;
   score: number | null;
   scoreLabel: string;
 }

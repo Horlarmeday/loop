@@ -403,6 +403,22 @@ describe('Evaluator Service (Tier-1)', () => {
     ).rejects.toThrow(/empty transcript/);
   });
 
+  it('rejects evaluating an ACTIVE session', async () => {
+    sessionFindUniqueMock.mockResolvedValue({
+      ...mockSession,
+      status: 'ACTIVE',
+    });
+
+    const mockModel = createMockModel([{ text: validReportJson }]);
+
+    await expect(
+      evaluateSession({
+        sessionId: 'sess-123',
+        modelOverride: mockModel,
+      }),
+    ).rejects.toThrow(/Cannot evaluate active session/);
+  });
+
   // The partial flag decides whether a session's evidence reaches the Readiness
   // Verdict ([[adr-0010]] §1), and the three endings below are indistinguishable
   // by `status` alone — SessionStatus has no ABANDONED member to separate them.
@@ -455,6 +471,16 @@ describe('Evaluator Service (Tier-1)', () => {
       expect(await partialFlagFor({ ...mockSession, status: 'FAILED' })).toBe(
         true,
       );
+    });
+
+    it('flags an ABANDONED session partial', async () => {
+      expect(
+        await partialFlagFor({
+          ...mockSession,
+          status: 'ABANDONED',
+          state: stateWith('ABANDONED'),
+        }),
+      ).toBe(true);
     });
 
     it('leaves an interview that ran to the cap whole', async () => {

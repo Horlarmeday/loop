@@ -87,6 +87,13 @@ export async function evaluateSession(
     );
   }
 
+  if (session.status === 'ACTIVE') {
+    throw new SessionError(
+      'NOT_ACTIVE',
+      `Cannot evaluate active session '${opts.sessionId}'`,
+    );
+  }
+
   if (session.messages.length === 0) {
     throw new Error('Cannot evaluate session with empty transcript');
   }
@@ -237,16 +244,15 @@ export async function evaluateSession(
     tokensOut: totalTokensOut,
   });
 
-  // ! Not `status !== 'COMPLETED'` alone. A manual end writes COMPLETED
-  // ! ([[adr-0010]] has no ABANDONED status to write — SessionStatus is ACTIVE |
-  // ! COMPLETED | FAILED), so keying only off status scored a two-answer
-  // ! walk-away as full evidence and fed it into the Readiness Verdict, while a
-  // ! session that merely died mid-turn was correctly partial. completionReason
-  // ! is persisted on every terminal write, so it is the honest signal.
+  // ! ADR-0010: ABANDONED sessions, non-COMPLETED sessions, or sessions ending via
+  // ! MANUAL_END write partial: true. Practice and partial sessions train proficiency
+  // ! but are excluded from the Readiness Verdict.
   const parsedState = parseInterviewState(session.state);
   const isPartial =
+    session.status === 'ABANDONED' ||
     session.status !== 'COMPLETED' ||
-    parsedState?.completionReason === 'MANUAL_END';
+    parsedState?.completionReason === 'MANUAL_END' ||
+    parsedState?.completionReason === 'ABANDONED';
 
   // ! ADR-0001 & ADR-0002: If any asked question was unapproved, score delta runs at half weight.
   const isApproved = parsedState?.askedQuestionIds

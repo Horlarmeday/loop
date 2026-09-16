@@ -133,5 +133,6 @@ function isFollowUpPrompt(rawState: unknown): boolean {
 function toRoomStatus(status: string): RoomStatus {
   if (status === 'ACTIVE') return 'ACTIVE';
   if (status === 'COMPLETED') return 'COMPLETED';
+  if (status === 'ABANDONED') return 'EXPIRED';
   return 'FAILED';
 }

@@ -15,6 +15,12 @@ enum SessionStatus {
   ACTIVE
   COMPLETED
   FAILED
+  ABANDONED
+}
+
+enum SessionMode {
+  TEXT
+  VOICE
 }
 
 enum MessageRole {
@@ -44,10 +50,13 @@ model Session {
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   type      SessionType
   status    SessionStatus @default(ACTIVE)
+  mode      SessionMode   @default(TEXT)
   config    Json?
   state     Json?
   practice  Boolean       @default(false)
   baseline  Boolean       @default(false)
+  resumable Boolean       @default(false)
+  transportLostAt DateTime?
   tokensIn  Int           @default(0)
   tokensOut Int           @default(0)
   costUsd   Float         @default(0)
@@ -61,6 +70,7 @@ model Session {
 
   @@index([userId, startedAt])
   @@index([userId, baseline])
+  @@index([status, mode, updatedAt])
 }
 
 model Message {

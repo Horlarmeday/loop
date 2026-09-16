@@ -198,9 +198,10 @@ describe('toRoomView', () => {
     expect(toRoomView({ ...session, status: 'COMPLETED' }).status).toBe(
       'COMPLETED',
     );
-    // Never EXPIRED: nothing expires sessions yet, so folding FAILED into it
-    // told the user their interview timed out when it had actually crashed.
+    // Never EXPIRED for FAILED: folding FAILED into it told the user their interview timed out
     expect(toRoomView({ ...session, status: 'FAILED' }).status).toBe('FAILED');
+    // ABANDONED maps to EXPIRED: timeout/abandonment mechanism is now real
+    expect(toRoomView({ ...session, status: 'ABANDONED' }).status).toBe('EXPIRED');
   });
 
   it('carries the practice flag through, since the room marks it while it runs', () => {

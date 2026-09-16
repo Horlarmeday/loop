@@ -1,6 +1,10 @@
 import { notFound } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
-import { getSessionWithConfig, toRoomView } from '@/lib/interview';
+import {
+  getSessionWithConfig,
+  resumeInterviewSession,
+  toRoomView,
+} from '@/lib/interview';
 import { SessionError } from '@/lib/session';
 import { LiveRoom } from './live-room';
 
@@ -21,7 +25,12 @@ export default async function InterviewPage(props: {
   // ! Room escapes a try/catch around it and belongs to an error boundary.
   let view;
   try {
-    view = toRoomView(await getSessionWithConfig(id, user.id));
+    let session = await getSessionWithConfig(id, user.id);
+    if (session.status === 'ABANDONED' && session.resumable) {
+      await resumeInterviewSession({ sessionId: id, userId: user.id });
+      session = await getSessionWithConfig(id, user.id);
+    }
+    view = toRoomView(session);
   } catch (error) {
     if (
       error instanceof SessionError &&
