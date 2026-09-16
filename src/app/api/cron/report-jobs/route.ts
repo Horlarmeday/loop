@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { sweepReportJobs } from '@/lib/evaluator';
+import { sweepAbandonedSessions } from '@/lib/session/sweep';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -28,18 +29,37 @@ async function handleSweep(request: Request) {
   }
 
   try {
-    const result = await sweepReportJobs({ signal: request.signal });
+    // 1. Run abandonment sweep first so newly abandoned sessions meeting the threshold
+    //    produce ReportJobs that the subsequent sweepReportJobs picks up in the same tick.
+    const abandonmentResult = await sweepAbandonedSessions({
+      signal: request.signal,
+    });
+
+    const reportJobsResult = await sweepReportJobs({ signal: request.signal });
+
     return NextResponse.json({
       ok: true,
-      swept: result.sweptCount,
-      completed: result.completedCount,
-      failed: result.failedCount,
-      errors: result.errors,
+      abandoned: {
+        swept: abandonmentResult.sweptCount,
+        evaluated: abandonmentResult.evaluatedCount,
+        errors: abandonmentResult.errors,
+      },
+      reports: {
+        swept: reportJobsResult.sweptCount,
+        completed: reportJobsResult.completedCount,
+        failed: reportJobsResult.failedCount,
+        errors: reportJobsResult.errors,
+      },
+      // Backward compatibility fields
+      swept: reportJobsResult.sweptCount,
+      completed: reportJobsResult.completedCount,
+      failed: reportJobsResult.failedCount,
+      errors: [...abandonmentResult.errors, ...reportJobsResult.errors],
     });
   } catch (error) {
-    console.error('Failed to execute report job sweep', error);
+    console.error('Failed to execute cron sweep', error);
     return NextResponse.json(
-      { error: 'Failed to execute report job sweep' },
+      { error: 'Failed to execute cron sweep' },
       { status: 500 },
     );
   }

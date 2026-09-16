@@ -12,6 +12,7 @@ vi.mock('@/lib/db', () => ({
   prisma: {
     session: {
       findUnique: sessionFindUniqueMock,
+      update: vi.fn().mockResolvedValue({}),
     },
   },
 }));

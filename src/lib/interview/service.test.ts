@@ -22,6 +22,12 @@ vi.mock('@/lib/db', () => ({
     question: {
       findMany: questionFindManyMock,
     },
+    reportJob: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    report: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: transactionMock,
   },
 }));
@@ -58,6 +64,8 @@ const {
   endInterviewSession,
   recordCandidateAnswer,
   getSessionWithConfig,
+  recordTransportLoss,
+  resumeInterviewSession,
 } = await import('./service');
 const { SessionConfigError } = await import('@/lib/session/config');
 const { ModelResponseError, ModelUnavailableError } =
@@ -1497,6 +1505,193 @@ describe('advanceInterviewSession', () => {
       expect(currentState.askedQuestionIds.length).toBe(4);
       // 4 questions * 4 turns each = 16 turns
       expect(currentState.turnCount).toBe(16);
+    });
+  });
+
+  describe('recordTransportLoss', () => {
+    it('records transport loss for active voice session', async () => {
+      const lostAt = new Date('2026-09-16T12:00:00.000Z');
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-v1',
+        userId: 'user-1',
+        status: 'ACTIVE',
+        mode: 'VOICE',
+      });
+      sessionUpdateMock.mockResolvedValueOnce({});
+
+      const result = await recordTransportLoss({
+        sessionId: 'sess-v1',
+        userId: 'user-1',
+        lostAt,
+      });
+
+      expect(result.sessionId).toBe('sess-v1');
+      expect(result.transportLostAt).toBe(lostAt);
+      expect(sessionUpdateMock).toHaveBeenCalledWith({
+        where: { id: 'sess-v1' },
+        data: { transportLostAt: lostAt },
+      });
+    });
+
+    it('rejects recording transport loss on non-voice session', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-t1',
+        userId: 'user-1',
+        status: 'ACTIVE',
+        mode: 'TEXT',
+      });
+
+      await expect(
+        recordTransportLoss({ sessionId: 'sess-t1', userId: 'user-1' }),
+      ).rejects.toThrow('Cannot record transport loss for TEXT session');
+    });
+
+    it('rejects recording transport loss on non-active session', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-v2',
+        userId: 'user-1',
+        status: 'COMPLETED',
+        mode: 'VOICE',
+      });
+
+      await expect(
+        recordTransportLoss({ sessionId: 'sess-v2', userId: 'user-1' }),
+      ).rejects.toThrow('Cannot record transport loss on COMPLETED session');
+    });
+
+    it('rejects recording transport loss by wrong user', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-v3',
+        userId: 'owner-user',
+        status: 'ACTIVE',
+        mode: 'VOICE',
+      });
+
+      await expect(
+        recordTransportLoss({ sessionId: 'sess-v3', userId: 'attacker' }),
+      ).rejects.toThrow('Unauthorized access to session');
+    });
+  });
+
+  describe('resumeInterviewSession', () => {
+    it('resumes abandoned and resumable voice session', async () => {
+      const mockState = {
+        phase: 'SCORING',
+        isCompleted: true,
+        completionReason: 'ABANDONED',
+        turnCount: 2,
+        probesCount: 0,
+        questionIndex: 0,
+        askedQuestionIds: ['q-1'],
+        currentQuestion: {
+          id: 'q-1',
+          conceptId: 'con-1',
+          content: 'Explain indexing',
+        },
+        config: {
+          topic: 'postgres',
+          style: 'tough',
+          length: 'quick',
+          difficulty: 3,
+          practice: false,
+          probeBudget: 2,
+          turnCap: 8,
+          baseline: false,
+        },
+      };
+
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-resume-1',
+        userId: 'user-1',
+        type: 'INTERVIEW',
+        status: 'ABANDONED',
+        mode: 'VOICE',
+        resumable: true,
+        config: mockState.config,
+        state: mockState,
+        messages: [
+          {
+            id: 'm-1',
+            role: 'ASSISTANT',
+            content: 'Explain indexing',
+            conceptId: 'con-1',
+            createdAt: new Date('2026-09-16T12:00:00Z'),
+          },
+        ],
+      });
+
+      sessionUpdateMock.mockResolvedValueOnce({
+        id: 'sess-resume-1',
+        userId: 'user-1',
+        type: 'INTERVIEW',
+        status: 'ACTIVE',
+        mode: 'VOICE',
+        resumable: false,
+      });
+
+      const result = await resumeInterviewSession({
+        sessionId: 'sess-resume-1',
+        userId: 'user-1',
+      });
+
+      expect(result.session.status).toBe('ACTIVE');
+      expect(result.session.resumable).toBe(false);
+      expect(result.session.state.isCompleted).toBe(false);
+      expect(result.session.state.phase).toBe('ASKING');
+      expect(sessionUpdateMock).toHaveBeenCalledWith({
+        where: { id: 'sess-resume-1' },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          transportLostAt: null,
+          resumable: false,
+          endedAt: null,
+        }),
+      });
+    });
+
+    it('rejects resume if session is not abandoned', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-active',
+        userId: 'user-1',
+        status: 'ACTIVE',
+        mode: 'VOICE',
+        resumable: false,
+        messages: [],
+      });
+
+      await expect(
+        resumeInterviewSession({ sessionId: 'sess-active', userId: 'user-1' }),
+      ).rejects.toThrow('cannot be resumed');
+    });
+
+    it('rejects resume if session is not resumable', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-non-res',
+        userId: 'user-1',
+        status: 'ABANDONED',
+        mode: 'TEXT',
+        resumable: false,
+        messages: [],
+      });
+
+      await expect(
+        resumeInterviewSession({ sessionId: 'sess-non-res', userId: 'user-1' }),
+      ).rejects.toThrow('cannot be resumed');
+    });
+
+    it('rejects resume by different user', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        id: 'sess-other',
+        userId: 'user-real',
+        status: 'ABANDONED',
+        mode: 'VOICE',
+        resumable: true,
+        messages: [],
+      });
+
+      await expect(
+        resumeInterviewSession({ sessionId: 'sess-other', userId: 'user-imposter' }),
+      ).rejects.toThrow('Unauthorized access to session');
     });
   });
 });

@@ -1,5 +1,11 @@
 export type SessionErrorCode =
-  'NOT_FOUND' | 'FORBIDDEN' | 'NOT_ACTIVE' | 'EMPTY_CONTENT' | 'UNKNOWN_TOPIC';
+  | 'NOT_FOUND'
+  | 'FORBIDDEN'
+  | 'NOT_ACTIVE'
+  | 'NOT_RESUMABLE'
+  | 'INVALID_MODE'
+  | 'EMPTY_CONTENT'
+  | 'UNKNOWN_TOPIC';
 
 /**
  * Service-layer failures carry a code so route handlers map status from the

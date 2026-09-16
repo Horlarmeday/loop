@@ -127,10 +127,17 @@ export function InterviewHistory({
                     <span className="text-text-tertiary text-[11px] max-[720px]:col-start-1 max-[720px]:row-start-2">
                       {session.dateLabel} · {session.durationMinutes} min
                     </span>
-                    <SessionMarker
-                      sessionClass={session.sessionClass}
-                      className="max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:justify-self-end"
-                    />
+                    <div className="flex items-center gap-2 max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:justify-self-end">
+                      <SessionMarker sessionClass={session.sessionClass} />
+                      {session.resumable && (
+                        <span
+                          className="border-accent/40 bg-accent-subtle text-accent hover:bg-accent/20 rounded px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider uppercase transition-colors"
+                          aria-label="Resume interrupted session"
+                        >
+                          Resume
+                        </span>
+                      )}
+                    </div>
                     <span
                       className={`text-right tabular-nums max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:justify-self-end ${
                         session.scoreLabel !== 'Excluded'

@@ -84,6 +84,7 @@ describe('HistoryPage', () => {
         dateLabel: '12 Sep',
         durationMinutes: 18,
         sessionClass: 'partial',
+        resumable: true,
         score: null,
         scoreLabel: 'Excluded',
       },
@@ -112,10 +113,11 @@ describe('HistoryPage', () => {
     expect(screen.getByText('Yesterday · 27 min')).toBeInTheDocument();
     expect(screen.getByText('Practice')).toBeInTheDocument();
 
-    // Partial session
+    // Partial session with Resume indicator
     expect(screen.getByText('Streaming file processing')).toBeInTheDocument();
     expect(screen.getByText('12 Sep · 18 min')).toBeInTheDocument();
     expect(screen.getByText('Partial')).toBeInTheDocument();
+    expect(screen.getByText('Resume')).toBeInTheDocument();
 
     // Excluded scores (practice and partial both display Excluded)
     expect(screen.getAllByText('Excluded')).toHaveLength(2);

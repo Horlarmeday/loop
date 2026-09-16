@@ -6,7 +6,7 @@ import type { SeedQuestion } from './questions';
 export type InterviewPhase = 'ASKING' | 'ANSWERED' | 'PROBING' | 'SCORING';
 
 export type CompletionReason =
-  'QUESTIONS_EXHAUSTED' | 'TURN_CAP_REACHED' | 'MANUAL_END';
+  'QUESTIONS_EXHAUSTED' | 'TURN_CAP_REACHED' | 'MANUAL_END' | 'ABANDONED';
 
 export const interviewPhaseSchema = z.enum([
   'ASKING',
@@ -19,6 +19,7 @@ export const completionReasonSchema = z.enum([
   'QUESTIONS_EXHAUSTED',
   'TURN_CAP_REACHED',
   'MANUAL_END',
+  'ABANDONED',
 ]);
 
 export const seedQuestionSchema = z.object({
@@ -64,7 +65,8 @@ export type InterviewEvent =
   | { type: 'CANDIDATE_ANSWER'; content: string }
   | { type: 'INTERVIEWER_PROBE'; content: string }
   | { type: 'NEXT_QUESTION'; question: SeedQuestion }
-  | { type: 'FINISH'; reason?: CompletionReason };
+  | { type: 'FINISH'; reason?: CompletionReason }
+  | { type: 'ABANDON' };
 
 export class StateMachineError extends Error {
   readonly code: 'INVALID_TRANSITION' | 'LIMIT_EXCEEDED';
@@ -136,7 +138,7 @@ export function next(
   event: InterviewEvent,
 ): InterviewState {
   if (state.isCompleted || state.phase === 'SCORING') {
-    if (event.type === 'FINISH') {
+    if (event.type === 'FINISH' || event.type === 'ABANDON') {
       return state;
     }
     throw new StateMachineError(
@@ -265,6 +267,15 @@ export function next(
         phase: 'SCORING',
         isCompleted: true,
         completionReason: event.reason ?? 'MANUAL_END',
+      };
+    }
+
+    case 'ABANDON': {
+      return {
+        ...state,
+        phase: 'SCORING',
+        isCompleted: true,
+        completionReason: 'ABANDONED',
       };
     }
   }

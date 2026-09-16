@@ -62,6 +62,8 @@ export function calculateSessionScore(
 
 export interface SessionWithReport {
   id: string;
+  status?: string | null;
+  mode?: string | null;
   practice: boolean;
   baseline: boolean;
   startedAt: Date;
@@ -100,7 +102,10 @@ export function computeTrendSeries(opts: {
         ? (s.state as Record<string, unknown>)
         : null;
     const isPartial =
-      s.report?.partial === true || stateObj?.completionReason === 'MANUAL_END';
+      s.report?.partial === true ||
+      s.status === 'ABANDONED' ||
+      stateObj?.completionReason === 'MANUAL_END' ||
+      stateObj?.completionReason === 'ABANDONED';
     if (s.practice) {
       practiceCount++;
     } else if (isPartial) {
@@ -437,10 +442,11 @@ export async function getDashboardData(
   const allUserSessions = await db.session.findMany({
     where: {
       userId,
-      status: { in: ['COMPLETED', 'FAILED'] },
+      status: { in: ['COMPLETED', 'FAILED', 'ABANDONED'] },
     },
     select: {
       id: true,
+      status: true,
       practice: true,
       baseline: true,
       startedAt: true,
@@ -671,6 +677,8 @@ export async function getInterviewHistoryData(
     select: {
       id: true,
       status: true,
+      mode: true,
+      resumable: true,
       practice: true,
       baseline: true,
       startedAt: true,
@@ -714,7 +722,9 @@ export async function getInterviewHistoryData(
     const isPartial =
       s.report?.partial === true ||
       s.status === 'FAILED' ||
-      stateObj?.completionReason === 'MANUAL_END';
+      s.status === 'ABANDONED' ||
+      stateObj?.completionReason === 'MANUAL_END' ||
+      stateObj?.completionReason === 'ABANDONED';
     const isPractice = s.practice;
 
     let sessionClass: 'normal' | 'practice' | 'partial';
@@ -755,6 +765,7 @@ export async function getInterviewHistoryData(
       dateLabel: formatHistoryDate(started),
       durationMinutes,
       sessionClass,
+      resumable: s.resumable ?? false,
       score: calculatedScore,
       scoreLabel,
     };

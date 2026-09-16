@@ -4,6 +4,7 @@ import {
   getSessionWithConfig,
   parseInterviewState,
   getSeedQuestion,
+  ensureVoiceSession,
 } from '@/lib/interview';
 import { assembleVoiceInterviewerPrompt } from '@/lib/voice';
 import { SessionConfigError, SessionError } from '@/lib/session';
@@ -26,6 +27,9 @@ export async function POST(
         { status: 409 },
       );
     }
+
+    // Ensure session mode is stamped as VOICE and transport loss cleared
+    await ensureVoiceSession({ sessionId: session.id, userId: user.id });
 
     const state = parseInterviewState(session.state);
     const question =
