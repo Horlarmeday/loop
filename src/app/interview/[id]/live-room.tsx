@@ -79,6 +79,10 @@ export function LiveRoom({
   // ! optional onLeave that nothing passed, so every ending was a dead end
   // ! until the doorway at / existed to return to (#32).
   const leave = useCallback(() => router.push('/'), [router]);
+  const viewReport = useCallback(
+    () => router.push(`/interview/${view.sessionId}/report`),
+    [router, view.sessionId],
+  );
 
   const fetchVoiceConfig = useCallback(async () => {
     const response = await fetch(`/api/sessions/${view.sessionId}/voice`, {
@@ -182,6 +186,7 @@ export function LiveRoom({
       onPersistTurn={persistSpokenTurn}
       onEnd={endSession}
       onLeave={leave}
+      onViewReport={viewReport}
     />
   );
 }

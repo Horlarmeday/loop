@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Banner } from '@/components/ui/banner';
 import { Button, Shortcut } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -325,11 +325,15 @@ export function FailureBanner({
  */
 export function TerminalState({
   phase,
+  sessionId,
   onLeave,
+  onViewReport,
   isVoice = false,
 }: {
   phase: Extract<RoomPhase, 'complete' | 'failed' | 'expired'>;
+  sessionId?: string;
   onLeave?: () => void;
+  onViewReport?: () => void;
   isVoice?: boolean;
 }) {
   if (phase === 'failed') {
@@ -383,6 +387,78 @@ export function TerminalState({
   }
 
   return (
+    <CompletedTerminal
+      sessionId={sessionId}
+      isVoice={isVoice}
+      onLeave={onLeave}
+      onViewReport={onViewReport}
+    />
+  );
+}
+
+function CompletedTerminal({
+  sessionId,
+  isVoice,
+  onLeave,
+  onViewReport,
+}: {
+  sessionId?: string;
+  isVoice: boolean;
+  onLeave?: () => void;
+  onViewReport?: () => void;
+}) {
+  const [reportReady, setReportReady] = useState(false);
+  const [reportFailed, setReportFailed] = useState(false);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let timeoutId: NodeJS.Timeout;
+    let mounted = true;
+    let pollCount = 0;
+    const MAX_POLLS = 40;
+    const controller = new AbortController();
+
+    async function checkStatus() {
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}/report`, {
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.status === 'COMPLETED') {
+            if (mounted) setReportReady(true);
+            return;
+          }
+          if (data.status === 'FAILED') {
+            if (mounted) setReportFailed(true);
+            return;
+          }
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        // Continue polling on transient fetch failure
+      }
+
+      pollCount++;
+      if (pollCount >= MAX_POLLS) {
+        if (mounted) setReportFailed(true);
+        return;
+      }
+
+      if (mounted) {
+        timeoutId = setTimeout(checkStatus, 3000);
+      }
+    }
+
+    void checkStatus();
+    return () => {
+      mounted = false;
+      controller.abort();
+      clearTimeout(timeoutId);
+    };
+  }, [sessionId]);
+
+  return (
     <section
       role="status"
       aria-live="polite"
@@ -392,20 +468,49 @@ export function TerminalState({
         This interview is complete.
       </h1>
       <p className="text-text-secondary mt-3.5 text-lg leading-relaxed">
-        Your report is being prepared.
+        {reportReady
+          ? 'Your report is ready to review.'
+          : reportFailed
+            ? 'Evaluation could not be completed.'
+            : 'Your report is being prepared.'}
       </p>
       <div className="mt-8 flex justify-center">
-        {isVoice ? <ListeningIndicator state="holding" /> : <Activity />}
+        {reportReady ? (
+          <span
+            aria-hidden="true"
+            className="border-accent text-accent grid size-8 place-items-center rounded border font-mono text-sm font-bold"
+          >
+            ✓
+          </span>
+        ) : reportFailed ? (
+          <span
+            aria-hidden="true"
+            className="border-border-default text-text-tertiary grid size-8 place-items-center rounded border font-mono text-sm font-bold"
+          >
+            —
+          </span>
+        ) : isVoice ? (
+          <ListeningIndicator state="holding" />
+        ) : (
+          <Activity />
+        )}
       </div>
-      {/* ! Below the indicator, not instead of it: the report really is still
-          ! being prepared, and the exit is offered without claiming it is done. */}
-      {onLeave ? (
-        <div className="mt-7 flex justify-center">
-          <Button variant="primary" onClick={onLeave}>
+
+      <div className="mt-7 flex flex-wrap justify-center gap-3">
+        {reportReady && onViewReport ? (
+          <Button variant="primary" onClick={onViewReport}>
+            View report →
+          </Button>
+        ) : null}
+        {onLeave ? (
+          <Button
+            variant={reportReady && onViewReport ? 'secondary' : 'primary'}
+            onClick={onLeave}
+          >
             Return to Loop
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -64,6 +64,7 @@ describe('HistoryPage', () => {
         sessionClass: 'normal',
         score: 6.4,
         scoreLabel: '6.4',
+        hasReport: true,
       },
       {
         id: 's-practice',
@@ -75,6 +76,7 @@ describe('HistoryPage', () => {
         sessionClass: 'practice',
         score: 5.5,
         scoreLabel: 'Excluded',
+        hasReport: true,
       },
       {
         id: 's-partial',
@@ -87,6 +89,7 @@ describe('HistoryPage', () => {
         resumable: true,
         score: null,
         scoreLabel: 'Excluded',
+        hasReport: false,
       },
     ];
 
@@ -124,8 +127,8 @@ describe('HistoryPage', () => {
 
     // Links to sessions
     const links = screen.getAllByRole('listitem');
-    expect(links[0]).toHaveAttribute('href', '/interview/s-normal');
-    expect(links[1]).toHaveAttribute('href', '/interview/s-practice');
+    expect(links[0]).toHaveAttribute('href', '/interview/s-normal/report');
+    expect(links[1]).toHaveAttribute('href', '/interview/s-practice/report');
     expect(links[2]).toHaveAttribute('href', '/interview/s-partial');
 
     // Dimension footnote
