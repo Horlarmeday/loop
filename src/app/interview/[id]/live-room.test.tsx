@@ -87,7 +87,10 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
     // Never the retryable provider banner the 503 fallback used to produce.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/temporarily unavailable/i);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const messageCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/messages'),
+    );
+    expect(messageCalls).toHaveLength(1);
   });
 
   it('still shows a retryable banner when the provider is genuinely down', async () => {
@@ -151,6 +154,59 @@ describe('LiveRoom — mapping HTTP status onto the room', () => {
     );
 
     expect(push).toHaveBeenCalledWith('/');
+  });
+
+  it('navigates to report when report is ready and user clicks View report', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/report')) {
+          return Promise.resolve(jsonResponse(200, { status: 'COMPLETED' }));
+        }
+        return Promise.resolve(jsonResponse(200));
+      }),
+    );
+
+    render(<LiveRoom view={{ ...view, status: 'COMPLETED' }} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /View report →/i }),
+      ).toBeInTheDocument();
+    });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /View report →/i }),
+    );
+
+    expect(push).toHaveBeenCalledWith('/interview/session-1/report');
+  });
+
+  it('displays failure message and stops polling when report job fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/report')) {
+          return Promise.resolve(jsonResponse(200, { status: 'FAILED' }));
+        }
+        return Promise.resolve(jsonResponse(200));
+      }),
+    );
+
+    render(<LiveRoom view={{ ...view, status: 'COMPLETED' }} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Evaluation could not be completed.'),
+      ).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByRole('button', { name: /View report →/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Return to Loop' }),
+    ).toBeInTheDocument();
   });
 
   it('offers the same way out of a session that ended unexpectedly', async () => {

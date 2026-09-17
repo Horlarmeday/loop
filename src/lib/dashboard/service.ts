@@ -768,6 +768,7 @@ export async function getInterviewHistoryData(
       resumable: s.resumable ?? false,
       score: calculatedScore,
       scoreLabel,
+      hasReport: Boolean(s.report),
     };
   });
 }

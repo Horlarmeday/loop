@@ -109,13 +109,18 @@ export function InterviewHistory({
           ) : (
             <>
               <div className="border-border-default border-y" role="list">
-                {sessions.map((session) => (
-                  <Link
-                    key={session.id}
-                    href={`/interview/${session.id}`}
-                    role="listitem"
-                    className="border-border-subtle hover:bg-background-raised/50 grid min-h-[58px] grid-cols-[minmax(0,1.4fr)_minmax(130px,0.8fr)_100px_86px_24px] items-center gap-4 border-b py-2 text-text-primary no-underline transition-colors last:border-b-0 max-[720px]:grid-cols-[minmax(0,1fr)_auto_20px] max-[720px]:gap-x-3 max-[720px]:gap-y-2 max-[720px]:py-3"
-                  >
+                {sessions.map((session) => {
+                  const href = session.hasReport
+                    ? `/interview/${session.id}/report`
+                    : `/interview/${session.id}`;
+
+                  return (
+                    <Link
+                      key={session.id}
+                      href={href}
+                      role="listitem"
+                      className="border-border-subtle hover:bg-background-raised/50 grid min-h-[58px] grid-cols-[minmax(0,1.4fr)_minmax(130px,0.8fr)_100px_86px_24px] items-center gap-4 border-b py-2 text-text-primary no-underline transition-colors last:border-b-0 max-[720px]:grid-cols-[minmax(0,1fr)_auto_20px] max-[720px]:gap-x-3 max-[720px]:gap-y-2 max-[720px]:py-3"
+                    >
                     <div className="min-w-0 max-[720px]:col-span-1">
                       <strong className="text-text-primary text-[13px] font-semibold block">
                         {session.topicTitle}
@@ -153,8 +158,9 @@ export function InterviewHistory({
                     >
                       ›
                     </span>
-                  </Link>
-                ))}
+                    </Link>
+                  );
+                })}
               </div>
               <p className="text-text-tertiary mt-6 text-[11px]">
                 Scores use the evaluator’s four dimensions: correctness, depth,

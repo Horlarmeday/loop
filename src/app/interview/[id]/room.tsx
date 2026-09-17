@@ -31,6 +31,8 @@ export interface RoomProps {
   onEnd?: () => void | Promise<void>;
   /** The way out of a finished interview. Absent leaves the ending a dead end. */
   onLeave?: () => void;
+  /** Navigate directly to the report once completed. */
+  onViewReport?: () => void;
   /** Optional voice session instance or mock */
   voiceSession?: VoiceSession;
   injectedMicrophone?: ReturnType<typeof useMicrophone>;
@@ -64,6 +66,7 @@ export function Room({
   onSubmit,
   onEnd,
   onLeave,
+  onViewReport,
   voiceSession,
   injectedMicrophone,
   injectedPlayback,
@@ -180,10 +183,12 @@ export function Room({
         }`}
       >
         <Stage
+          sessionId={view.sessionId}
           room={room}
           voice={voice}
           onRetry={() => submitTurn(state.draft)}
           onLeave={onLeave}
+          onViewReport={onViewReport}
         />
       </main>
 
@@ -224,15 +229,19 @@ export function Room({
 }
 
 function Stage({
+  sessionId,
   room,
   voice,
   onRetry,
   onLeave,
+  onViewReport,
 }: {
+  sessionId?: string;
   room: ReturnType<typeof useRoom>;
   voice: ReturnType<typeof useVoiceRoom>;
   onRetry: () => void;
   onLeave?: () => void;
+  onViewReport?: () => void;
 }) {
   const { state } = room;
 
@@ -244,7 +253,9 @@ function Stage({
     return (
       <TerminalState
         phase={state.phase}
+        sessionId={sessionId}
         onLeave={onLeave}
+        onViewReport={onViewReport}
         isVoice={voice.mode === 'voice'}
       />
     );

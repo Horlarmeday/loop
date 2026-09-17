@@ -111,4 +111,5 @@ export interface HistorySessionItem {
   resumable?: boolean;
   score: number | null;
   scoreLabel: string;
+  hasReport: boolean;
 }
