@@ -8,6 +8,8 @@ const messageCreateMock = vi.fn();
 const transactionMock = vi.fn();
 
 const questionFindManyMock = vi.fn();
+const conceptFindManyMock = vi.fn();
+const userConceptProficiencyFindManyMock = vi.fn();
 
 vi.mock('@/lib/db', () => ({
   prisma: {
@@ -21,6 +23,12 @@ vi.mock('@/lib/db', () => ({
     },
     question: {
       findMany: questionFindManyMock,
+    },
+    concept: {
+      findMany: conceptFindManyMock,
+    },
+    userConceptProficiency: {
+      findMany: userConceptProficiencyFindManyMock,
     },
     reportJob: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -75,6 +83,8 @@ const { SEED_QUESTIONS, SEED_TOPIC_IDS } = await import('./questions');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  conceptFindManyMock.mockResolvedValue([]);
+  userConceptProficiencyFindManyMock.mockResolvedValue([]);
   getAvailableQuestionForTopicMock.mockImplementation(
     async (topicId: string, opts?: { excludeQuestionIds?: string[] }) => {
       const candidates = SEED_QUESTIONS.filter(
@@ -174,7 +184,8 @@ beforeEach(() => {
     tokensIn: data.tokensIn?.increment ?? 50,
     tokensOut: data.tokensOut?.increment ?? 30,
     costUsd: data.costUsd?.increment ?? 0.000025,
-    practice: false,
+    practice:
+      (lastCreatedSession as { practice?: boolean } | null)?.practice ?? false,
     baseline:
       (lastCreatedSession as { baseline?: boolean } | null)?.baseline ?? false,
     config: data.config ??
@@ -227,6 +238,7 @@ describe('createInterviewSession', () => {
           style: 'startup',
           length: 'standard',
           difficulty: 3,
+          systemDifficulty: 3,
           practice: false,
           baseline: false,
           probeBudget: 2,
@@ -294,6 +306,7 @@ describe('createInterviewSession', () => {
       'frontend-internals',
     ]);
     expect(result.session.config.difficulty).toBe(3);
+    expect(result.session.config.systemDifficulty).toBe(3);
     expect(result.session.config.style).toBe('big tech');
     expect(result.session.config.practice).toBe(false);
     expect(result.session.config.probeBudget).toBe(1);
@@ -309,6 +322,62 @@ describe('createInterviewSession', () => {
     expect(getAvailableQuestionForActiveTopicsMock).toHaveBeenCalledWith(
       ['system-design', 'frontend-internals'],
       expect.anything(),
+    );
+  });
+
+  it('derives difficulty from concept proficiencies for standard session', async () => {
+    conceptFindManyMock.mockResolvedValueOnce([
+      { id: 'c1', topicId: 'system-design' },
+    ]);
+    userConceptProficiencyFindManyMock.mockResolvedValueOnce([
+      { conceptId: 'c1', score: 75, assessed: true },
+    ]);
+
+    const result = await createInterviewSession({
+      userId: 'user-456',
+      input: {
+        topic: 'system-design',
+        style: 'tough',
+        length: 'standard',
+      },
+    });
+
+    expect(result.session.config.difficulty).toBe(4);
+    expect(result.session.config.systemDifficulty).toBe(4);
+    expect(result.session.practice).toBe(false);
+    expect(generateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system: expect.stringContaining('System Difficulty: 4 of 5'),
+      }),
+    );
+  });
+
+  it('runs practice session below derived difficulty while preserving systemDifficulty', async () => {
+    conceptFindManyMock.mockResolvedValueOnce([
+      { id: 'c1', topicId: 'system-design' },
+    ]);
+    userConceptProficiencyFindManyMock.mockResolvedValueOnce([
+      { conceptId: 'c1', score: 75, assessed: true },
+    ]);
+
+    const result = await createInterviewSession({
+      userId: 'user-456',
+      input: {
+        topic: 'system-design',
+        style: 'tough',
+        length: 'standard',
+        practice: true,
+      },
+    });
+
+    // Derived system difficulty is 4, practice is 4 - 1 = 3
+    expect(result.session.config.difficulty).toBe(3);
+    expect(result.session.config.systemDifficulty).toBe(4);
+    expect(result.session.practice).toBe(true);
+    expect(generateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system: expect.stringContaining('System Difficulty: 3 of 5'),
+      }),
     );
   });
 

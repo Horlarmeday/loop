@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import type { ReportData } from '@/lib/evaluator/types';
 import type { Prisma, UserConceptProficiency } from '@prisma/client';
 import { applyReportOutcome, calculateTopicReadiness } from './scoring';
+import { DEFAULT_DIFFICULTY, deriveDifficulty } from './difficulty';
 import {
   BASELINE_SCORE,
   type ConceptProficiencyState,
@@ -55,6 +56,28 @@ export async function getTopicReadiness(
     conceptIds,
     proficiencies,
   });
+}
+
+/**
+ * Derives system difficulty for a topic based on the user's concept proficiencies ([[adr-0009]]).
+ * Loads in-scope curriculum concepts for the topic and queries user proficiency state.
+ * Returns systemDifficulty (1-5), defaulting to DEFAULT_DIFFICULTY (3) if no concepts are assessed.
+ */
+export async function getDerivedDifficultyForTopic(
+  userId: string,
+  topicId: string,
+  db: DbClient = prisma,
+): Promise<{ systemDifficulty: number }> {
+  const concepts = await getConceptsByTopic(topicId);
+  if (concepts.length === 0) {
+    return { systemDifficulty: DEFAULT_DIFFICULTY };
+  }
+
+  const conceptIds = concepts.map((c) => c.id);
+  const proficiencies = await getUserProficiencies(userId, conceptIds, db);
+
+  const systemDifficulty = deriveDifficulty(proficiencies);
+  return { systemDifficulty };
 }
 
 /**

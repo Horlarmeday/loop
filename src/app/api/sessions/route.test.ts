@@ -354,6 +354,25 @@ describe('POST /api/sessions', () => {
     expect(body.error).toContain('Invalid session configuration');
   });
 
+  it('returns 400 when user attempts to supply systemDifficulty', async () => {
+    const req = new Request('http://localhost/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+        systemDifficulty: 5,
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const res = await createSessionPost(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain('Invalid session configuration');
+    expect(createInterviewSessionMock).not.toHaveBeenCalled();
+  });
+
   it('creates session and returns opening question with conceptId and token counts', async () => {
     createInterviewSessionMock.mockResolvedValueOnce({
       session: {

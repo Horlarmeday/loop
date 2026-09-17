@@ -33,6 +33,7 @@ import {
   getAvailableQuestionForTopic,
   recordQuestionExposure,
 } from '@/lib/questions';
+import { getDerivedDifficultyForTopic } from '@/lib/proficiency';
 
 const MODEL_TIMEOUT_MS = 30_000;
 
@@ -111,7 +112,20 @@ export async function createInterviewSession(opts: {
   mode?: 'TEXT' | 'VOICE';
   signal?: AbortSignal;
 }): Promise<CreateInterviewSessionResult> {
-  const config = createSessionConfig(opts.input);
+  let systemDifficulty: number | undefined;
+  if (
+    !opts.input.baseline &&
+    opts.input.topic &&
+    opts.input.topic !== 'baseline'
+  ) {
+    const derived = await getDerivedDifficultyForTopic(
+      opts.userId,
+      opts.input.topic,
+    );
+    systemDifficulty = derived.systemDifficulty;
+  }
+
+  const config = createSessionConfig(opts.input, { systemDifficulty });
   const mode = opts.mode ?? 'TEXT';
   const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
   const signal = opts.signal

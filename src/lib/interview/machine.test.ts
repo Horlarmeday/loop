@@ -15,6 +15,7 @@ const mockConfig: SessionConfig = {
   style: 'startup',
   length: 'quick',
   difficulty: 3,
+  systemDifficulty: 3,
   practice: false,
   baseline: false,
   probeBudget: 2,

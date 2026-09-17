@@ -7,6 +7,7 @@ export interface SessionConfig {
   style: SessionStyle;
   length: SessionLength;
   difficulty: number;
+  systemDifficulty?: number;
   practice: boolean;
   probeBudget: number;
   turnCap: number;
