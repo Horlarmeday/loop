@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SEED_TOPIC_IDS } from '@/lib/interview/questions';
+import { derivePracticeDifficulty } from '@/lib/proficiency/difficulty';
 import type { SessionConfig, SessionLength } from './types';
 
 export const DEFAULT_DIFFICULTY = 3;
@@ -117,6 +118,7 @@ export const sessionConfigSchema = z
     style: z.enum(SESSION_STYLES),
     length: z.enum(SESSION_LENGTHS),
     difficulty: z.number().int().min(1).max(5).default(DEFAULT_DIFFICULTY),
+    systemDifficulty: z.number().int().min(1).max(5).optional(),
     // ! No default: `practice` also lives as a Session column and drives the
     // ! Readiness Verdict exclusion ([[adr-0009]]). Defaulting a missing value to
     // ! false would let a practice row silently read as a scored one.
@@ -144,6 +146,7 @@ export const sessionConfigSchema = z
         style: 'big tech' as const,
         length: 'quick' as const,
         difficulty: DEFAULT_DIFFICULTY,
+        systemDifficulty: DEFAULT_DIFFICULTY,
         practice: false,
         baseline: true,
         probeBudget: data.probeBudget ?? 1,
@@ -153,6 +156,7 @@ export const sessionConfigSchema = z
     const limits = DEFAULT_LIMITS_BY_LENGTH[data.length];
     return {
       ...data,
+      systemDifficulty: data.systemDifficulty ?? data.difficulty,
       baseline: false,
       probeBudget: data.probeBudget ?? limits.probeBudget,
       turnCap: data.turnCap ?? limits.turnCap,
@@ -161,9 +165,12 @@ export const sessionConfigSchema = z
 
 /**
  * Builds a validated SessionConfig from user input, attaching system-owned
- * default difficulty, practice flag, probeBudget, and turnCap.
+ * default or derived difficulty, practice flag, probeBudget, and turnCap.
  */
-export function createSessionConfig(input: unknown): SessionConfig {
+export function createSessionConfig(
+  input: unknown,
+  options?: { systemDifficulty?: number },
+): SessionConfig {
   const parsedInput = sessionConfigInputSchema.parse(input);
   if (parsedInput.baseline) {
     return sessionConfigSchema.parse({
@@ -172,6 +179,7 @@ export function createSessionConfig(input: unknown): SessionConfig {
       style: 'big tech',
       length: 'quick',
       difficulty: DEFAULT_DIFFICULTY,
+      systemDifficulty: DEFAULT_DIFFICULTY,
       practice: false,
       baseline: true,
       activeTopics: parsedInput.activeTopics,
@@ -180,10 +188,16 @@ export function createSessionConfig(input: unknown): SessionConfig {
     });
   }
 
+  const sysDiff = options?.systemDifficulty ?? DEFAULT_DIFFICULTY;
+  const activeDifficulty = parsedInput.practice
+    ? derivePracticeDifficulty(sysDiff)
+    : sysDiff;
+
   const limits = DEFAULT_LIMITS_BY_LENGTH[parsedInput.length!];
   return sessionConfigSchema.parse({
     ...parsedInput,
-    difficulty: parsedInput.practice ? PRACTICE_DIFFICULTY : DEFAULT_DIFFICULTY,
+    difficulty: activeDifficulty,
+    systemDifficulty: sysDiff,
     probeBudget: limits.probeBudget,
     turnCap: limits.turnCap,
     baseline: false,

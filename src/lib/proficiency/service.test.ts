@@ -22,6 +22,7 @@ vi.mock('@/lib/curriculum', () => ({
 const {
   getUserProficiencies,
   getTopicReadiness,
+  getDerivedDifficultyForTopic,
   buildProficiencyUpserts,
   applyReportToProficiencies,
 } = await import('./service');
@@ -419,6 +420,90 @@ describe('Proficiency Service (Tier-1)', () => {
           where: { userId_conceptId: { userId: 'user-1', conceptId: 'c3' } },
         }),
       );
+    });
+  });
+
+  describe('getDerivedDifficultyForTopic', () => {
+    it('returns default difficulty 3 when topic has zero concepts', async () => {
+      getConceptsByTopicMock.mockResolvedValue([]);
+
+      const result = await getDerivedDifficultyForTopic(
+        'user-1',
+        'unknown-topic',
+      );
+
+      expect(result).toEqual({ systemDifficulty: 3 });
+      expect(userConceptProficiencyFindManyMock).not.toHaveBeenCalled();
+    });
+
+    it('returns default difficulty 3 when all topic concepts are unassessed', async () => {
+      getConceptsByTopicMock.mockResolvedValue([
+        { id: 'c1', title: 'Concept 1' },
+        { id: 'c2', title: 'Concept 2' },
+      ]);
+      userConceptProficiencyFindManyMock.mockResolvedValue([
+        { conceptId: 'c1', score: 50, assessed: false },
+        { conceptId: 'c2', score: 50, assessed: false },
+      ]);
+
+      const result = await getDerivedDifficultyForTopic(
+        'user-1',
+        'system-design',
+      );
+
+      expect(result).toEqual({ systemDifficulty: 3 });
+      expect(userConceptProficiencyFindManyMock).toHaveBeenCalledWith({
+        where: { userId: 'user-1', conceptId: { in: ['c1', 'c2'] } },
+        orderBy: { conceptId: 'asc' },
+      });
+    });
+
+    it('derives difficulty 4 when assessed concept score is 75', async () => {
+      getConceptsByTopicMock.mockResolvedValue([
+        { id: 'c1', title: 'Concept 1' },
+      ]);
+      userConceptProficiencyFindManyMock.mockResolvedValue([
+        { conceptId: 'c1', score: 75, assessed: true },
+      ]);
+
+      const result = await getDerivedDifficultyForTopic(
+        'user-1',
+        'system-design',
+      );
+
+      expect(result).toEqual({ systemDifficulty: 4 });
+    });
+
+    it('derives difficulty 1 when assessed concept score is 20', async () => {
+      getConceptsByTopicMock.mockResolvedValue([
+        { id: 'c1', title: 'Concept 1' },
+      ]);
+      userConceptProficiencyFindManyMock.mockResolvedValue([
+        { conceptId: 'c1', score: 20, assessed: true },
+      ]);
+
+      const result = await getDerivedDifficultyForTopic(
+        'user-1',
+        'system-design',
+      );
+
+      expect(result).toEqual({ systemDifficulty: 1 });
+    });
+
+    it('derives difficulty 5 when assessed concept score is 90', async () => {
+      getConceptsByTopicMock.mockResolvedValue([
+        { id: 'c1', title: 'Concept 1' },
+      ]);
+      userConceptProficiencyFindManyMock.mockResolvedValue([
+        { conceptId: 'c1', score: 90, assessed: true },
+      ]);
+
+      const result = await getDerivedDifficultyForTopic(
+        'user-1',
+        'system-design',
+      );
+
+      expect(result).toEqual({ systemDifficulty: 5 });
     });
   });
 });

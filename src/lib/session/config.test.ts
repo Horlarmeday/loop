@@ -97,6 +97,7 @@ describe('createSessionConfig', () => {
       style: 'big tech',
       length: 'deep',
       difficulty: DEFAULT_DIFFICULTY,
+      systemDifficulty: DEFAULT_DIFFICULTY,
       practice: false,
       baseline: false,
       probeBudget: 3,
@@ -171,6 +172,7 @@ describe('parseSessionConfig', () => {
     const parsed = parseSessionConfig(raw);
     expect(parsed).toEqual({
       ...raw,
+      systemDifficulty: raw.difficulty,
       baseline: false,
       probeBudget: 1,
       turnCap: 8,
@@ -189,7 +191,11 @@ describe('parseSessionConfig', () => {
     };
 
     const parsed = parseSessionConfig(rawWithLimits);
-    expect(parsed).toEqual({ ...rawWithLimits, baseline: false });
+    expect(parsed).toEqual({
+      ...rawWithLimits,
+      systemDifficulty: rawWithLimits.difficulty,
+      baseline: false,
+    });
   });
 
   it('defaults difficulty if omitted in raw config', () => {
@@ -290,6 +296,7 @@ describe('baseline session config', () => {
       style: 'big tech',
       length: 'quick',
       difficulty: DEFAULT_DIFFICULTY,
+      systemDifficulty: DEFAULT_DIFFICULTY,
       practice: false,
       baseline: true,
       activeTopics: ['system-design', 'postgres'],
@@ -340,6 +347,7 @@ describe('baseline session config', () => {
     const parsed = parseSessionConfig(rawBaseline);
     expect(parsed).toEqual({
       ...rawBaseline,
+      systemDifficulty: DEFAULT_DIFFICULTY,
       probeBudget: 1,
       turnCap: 16,
     });
@@ -358,5 +366,144 @@ describe('baseline session config', () => {
     expect(() => parseSessionConfig(invalidRawBaseline)).toThrow(
       SessionConfigError,
     );
+  });
+});
+
+describe('system-owned difficulty & practice mode ([[adr-0009]])', () => {
+  it('applies derived systemDifficulty when provided to createSessionConfig', () => {
+    const config = createSessionConfig(
+      {
+        topic: 'system-design',
+        style: 'tough',
+        length: 'standard',
+      },
+      { systemDifficulty: 4 },
+    );
+
+    expect(config.difficulty).toBe(4);
+    expect(config.systemDifficulty).toBe(4);
+    expect(config.practice).toBe(false);
+  });
+
+  it('steps down difficulty for practice sessions while recording systemDifficulty', () => {
+    const config = createSessionConfig(
+      {
+        topic: 'system-design',
+        style: 'tough',
+        length: 'standard',
+        practice: true,
+      },
+      { systemDifficulty: 4 },
+    );
+
+    // Stepped down by 1 level: 4 -> 3
+    expect(config.difficulty).toBe(3);
+    expect(config.systemDifficulty).toBe(4);
+    expect(config.practice).toBe(true);
+  });
+
+  it('clamps practice difficulty at floor 1 when systemDifficulty is 1', () => {
+    const config = createSessionConfig(
+      {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'quick',
+        practice: true,
+      },
+      { systemDifficulty: 1 },
+    );
+
+    expect(config.difficulty).toBe(1);
+    expect(config.systemDifficulty).toBe(1);
+    expect(config.practice).toBe(true);
+  });
+
+  it('parses and preserves systemDifficulty on read', () => {
+    const raw = {
+      topic: 'system-design',
+      style: 'big tech',
+      length: 'standard',
+      difficulty: 3,
+      systemDifficulty: 4,
+      practice: true,
+      probeBudget: 2,
+      turnCap: 16,
+    };
+
+    const parsed = parseSessionConfig(raw);
+    expect(parsed.difficulty).toBe(3);
+    expect(parsed.systemDifficulty).toBe(4);
+  });
+
+  it('rejects invalid systemDifficulty outside 1..5 in parseSessionConfig', () => {
+    expect(() =>
+      parseSessionConfig({
+        topic: 'system-design',
+        style: 'big tech',
+        length: 'standard',
+        difficulty: 3,
+        systemDifficulty: 6,
+        practice: false,
+      }),
+    ).toThrowError(SessionConfigError);
+
+    expect(() =>
+      parseSessionConfig({
+        topic: 'system-design',
+        style: 'big tech',
+        length: 'standard',
+        difficulty: 3,
+        systemDifficulty: 0,
+        practice: false,
+      }),
+    ).toThrowError(SessionConfigError);
+  });
+
+  it('defaults practice difficulty to 2 and preserves systemDifficulty 3 when options are omitted', () => {
+    const config = createSessionConfig({
+      topic: 'system-design',
+      style: 'startup',
+      length: 'quick',
+      practice: true,
+    });
+    expect(config.difficulty).toBe(2);
+    expect(config.systemDifficulty).toBe(3);
+    expect(config.practice).toBe(true);
+  });
+
+  it('falls back to difficulty on read when systemDifficulty is omitted in legacy config', () => {
+    const legacyRaw = {
+      topic: 'system-design',
+      style: 'big tech',
+      length: 'standard',
+      difficulty: 4,
+      practice: false,
+    };
+    const parsed = parseSessionConfig(legacyRaw);
+    expect(parsed.difficulty).toBe(4);
+    expect(parsed.systemDifficulty).toBe(4);
+  });
+
+  it('enforces baseline difficulty 3 and systemDifficulty 3 on createSessionConfig', () => {
+    const config = createSessionConfig(
+      {
+        baseline: true,
+        activeTopics: ['system-design'],
+      },
+      { systemDifficulty: 5 },
+    );
+    expect(config.difficulty).toBe(3);
+    expect(config.systemDifficulty).toBe(3);
+  });
+
+  it('rejects systemDifficulty passed in user input schema', () => {
+    expect(() =>
+      sessionConfigInputSchema.parse({
+        topic: 'system-design',
+        style: 'big tech',
+        length: 'standard',
+        systemDifficulty: 4,
+      }),
+    ).toThrow();
   });
 });
