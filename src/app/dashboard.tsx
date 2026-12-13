@@ -153,14 +153,19 @@ export function Dashboard({
                       {measured.map((t) => (
                         <li
                           key={t.topicId}
-                          className="border-border-subtle grid min-h-[46px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b py-2"
+                          className="border-border-subtle border-b"
                         >
-                          <span className="text-text-primary text-[13px] font-[560] leading-[1.35]">
-                            {t.title}
-                          </span>
-                          <span className="text-text-secondary text-right font-mono text-xs font-semibold tabular-nums">
-                            {t.formattedScore}
-                          </span>
+                          <Link
+                            href={`/verdict?topic=${t.topicId}#${t.topicId}`}
+                            className="hover:bg-background-raised/60 grid min-h-[46px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 no-underline transition-colors"
+                          >
+                            <span className="text-text-primary text-[13px] font-[560] leading-[1.35]">
+                              {t.title}
+                            </span>
+                            <span className="text-text-secondary text-right font-mono text-xs font-semibold tabular-nums">
+                              {t.formattedScore}
+                            </span>
+                          </Link>
                         </li>
                       ))}
                     </ul>
@@ -183,12 +188,17 @@ export function Dashboard({
                       {unmeasured.map((t) => (
                         <li
                           key={t.topicId}
-                          className="border-border-subtle text-text-secondary grid min-h-[46px] grid-cols-[10px_minmax(0,1fr)] items-center gap-3 border-b py-2"
+                          className="border-border-subtle border-b"
                         >
-                          <span className="unknown-mark" aria-hidden="true" />
-                          <span className="text-text-secondary text-[13px] font-[560] leading-[1.35]">
-                            {t.title}
-                          </span>
+                          <Link
+                            href={`/verdict?topic=${t.topicId}#${t.topicId}`}
+                            className="text-text-secondary hover:bg-background-raised/60 grid min-h-[46px] grid-cols-[10px_minmax(0,1fr)] items-center gap-3 py-2 no-underline transition-colors"
+                          >
+                            <span className="unknown-mark" aria-hidden="true" />
+                            <span className="text-text-secondary text-[13px] font-[560] leading-[1.35]">
+                              {t.title}
+                            </span>
+                          </Link>
                         </li>
                       ))}
                     </ul>
@@ -269,6 +279,12 @@ export function Dashboard({
               className="flex flex-wrap justify-between gap-x-6 gap-y-2 pt-1"
               aria-label="Dashboard detail"
             >
+              <Link
+                href="/verdict"
+                className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors after:text-text-tertiary after:content-['→']"
+              >
+                View readiness verdicts
+              </Link>
               <Link
                 href="/proficiency"
                 className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors after:text-text-tertiary after:content-['→']"
