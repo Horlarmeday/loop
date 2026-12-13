@@ -160,6 +160,19 @@ describe('DashboardPage', () => {
     expect(screen.getByText('6.2 / 10')).toBeInTheDocument();
     expect(screen.getByText('Measure Backend & REST APIs')).toBeInTheDocument();
     expect(screen.getByText('1 measured · 1 unmeasured')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'View readiness verdicts' }),
+    ).toHaveAttribute('href', '/verdict');
+    expect(screen.getByRole('link', { name: /System design/ })).toHaveAttribute(
+      'href',
+      '/verdict?topic=system-design#system-design',
+    );
+    expect(
+      screen.getByRole('link', { name: /Backend & REST APIs/ }),
+    ).toHaveAttribute(
+      'href',
+      '/verdict?topic=backend-rest-apis#backend-rest-apis',
+    );
   });
 
   it('renders status banner when evaluation is pending', async () => {
