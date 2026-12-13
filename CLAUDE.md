@@ -65,7 +65,7 @@ manager is pnpm. `psql` is not on `$PATH`; it lives at
 `/opt/homebrew/opt/postgresql@18/bin`.
 
 `.env` needs `DATABASE_URL`, `GEMINI_API_KEY`, `LOOP_USER_EMAIL` (see
-`.env.example`). Special characters in the DB password must be URL-encoded.
+`env.example`). Special characters in the DB password must be URL-encoded.
 
 ## Architecture
 
