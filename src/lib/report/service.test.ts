@@ -75,7 +75,11 @@ describe('getReportViewData', () => {
       },
     };
 
-    const res = await getReportViewData('s1', 'u1', mockDb as unknown as DbClient);
+    const res = await getReportViewData(
+      's1',
+      'u1',
+      mockDb as unknown as DbClient,
+    );
     expect(res).toBeNull();
   });
 
@@ -89,14 +93,26 @@ describe('getReportViewData', () => {
       },
     };
 
-    const res = await getReportViewData('s1', 'u1', mockDb as unknown as DbClient);
+    const res = await getReportViewData(
+      's1',
+      'u1',
+      mockDb as unknown as DbClient,
+    );
     expect(res).toBeNull();
   });
 
   it('assembles report view data cleanly for a completed session', async () => {
     getAllConceptsMock.mockResolvedValue([
-      { id: 'capacity-estimation', title: 'Capacity estimation', summary: 'Sizing' },
-      { id: 'caching-strategies', title: 'Caching strategies', summary: 'Cache' },
+      {
+        id: 'capacity-estimation',
+        title: 'Capacity estimation',
+        summary: 'Sizing',
+      },
+      {
+        id: 'caching-strategies',
+        title: 'Caching strategies',
+        summary: 'Cache',
+      },
     ]);
 
     const mockSession = {
@@ -122,7 +138,10 @@ describe('getReportViewData', () => {
           communication: 7,
         },
         strengths: [
-          { conceptId: 'caching-strategies', note: 'Named cache-aside clearly.' },
+          {
+            conceptId: 'caching-strategies',
+            note: 'Named cache-aside clearly.',
+          },
         ],
         gaps: [
           {
@@ -131,8 +150,11 @@ describe('getReportViewData', () => {
             note: 'did not calculate write IOPS.',
           },
         ],
-        modelAnswer: 'A senior engineer would first size the storage footprint...',
+        modelAnswer:
+          'A senior engineer would first size the storage footprint...',
         partial: false,
+        feedbackVerdict: false,
+        feedbackNote: 'Explained IOPS clearly in the second follow-up.',
       },
       reportJob: {
         status: 'COMPLETED',
@@ -159,7 +181,11 @@ describe('getReportViewData', () => {
       },
     };
 
-    const res = await getReportViewData('session-123', 'user-1', mockDb as unknown as DbClient);
+    const res = await getReportViewData(
+      'session-123',
+      'user-1',
+      mockDb as unknown as DbClient,
+    );
 
     expect(res).not.toBeNull();
     expect(res?.sessionId).toBe('session-123');
@@ -176,6 +202,10 @@ describe('getReportViewData', () => {
     expect(res?.transcript).toHaveLength(2);
     expect(res?.transcript[0].role).toBe('INTERVIEWER');
     expect(res?.transcript[1].role).toBe('YOU');
+    expect(res?.feedbackVerdict).toBe(false);
+    expect(res?.feedbackNote).toBe(
+      'Explained IOPS clearly in the second follow-up.',
+    );
   });
 
   it('marks practice session class correctly', async () => {
@@ -197,11 +227,17 @@ describe('getReportViewData', () => {
       },
     };
 
-    const res = await getReportViewData('session-prac', 'user-1', mockDb as unknown as DbClient);
+    const res = await getReportViewData(
+      'session-prac',
+      'user-1',
+      mockDb as unknown as DbClient,
+    );
     expect(res?.sessionClass).toBe('practice');
     expect(res?.isPractice).toBe(true);
     expect(res?.jobStatus).toBe('PENDING');
     expect(res?.hasReport).toBe(false);
+    expect(res?.feedbackVerdict).toBeNull();
+    expect(res?.feedbackNote).toBeNull();
     expect(getAllConceptsMock).not.toHaveBeenCalled();
   });
 
@@ -224,7 +260,11 @@ describe('getReportViewData', () => {
       },
     };
 
-    const res = await getReportViewData('session-no-eval', 'user-1', mockDb as unknown as DbClient);
+    const res = await getReportViewData(
+      'session-no-eval',
+      'user-1',
+      mockDb as unknown as DbClient,
+    );
     expect(res).toBeNull();
   });
 
@@ -248,7 +288,11 @@ describe('getReportViewData', () => {
       },
     };
 
-    const res = await getReportViewData('session-part', 'user-1', mockDb as unknown as DbClient);
+    const res = await getReportViewData(
+      'session-part',
+      'user-1',
+      mockDb as unknown as DbClient,
+    );
     expect(res?.sessionClass).toBe('partial');
     expect(res?.isPartial).toBe(true);
     expect(res?.hasReport).toBe(true);

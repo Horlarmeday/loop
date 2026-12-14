@@ -71,7 +71,7 @@ function cleanTakeawaySentence(note: string): string {
   return capitalized.endsWith('.') ? capitalized : `${capitalized}.`;
 }
 
-function formatReportDate(date: Date, now = new Date()): string {
+export function formatReportDate(date: Date, now = new Date()): string {
   const startOfDay = (d: Date) =>
     new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const diffDays = Math.round(
@@ -87,29 +87,24 @@ function formatReportDate(date: Date, now = new Date()): string {
   return `${day} ${month}`;
 }
 
-/**
- * Loads and constructs all data required for the Report UI.
- */
-export async function getReportViewData(
-  sessionId: string,
-  userId: string,
-  db: DbClient = prisma,
-): Promise<ReportViewData | null> {
-  const session = await db.session.findUnique({
-    where: { id: sessionId },
-    include: {
-      report: true,
-      reportJob: true,
-      messages: {
-        orderBy: { createdAt: 'asc' },
-      },
-    },
-  });
+export interface ReportSessionMeta {
+  topicId: string;
+  topicTitle: string;
+  sessionStyle: string;
+  sessionLength: string;
+  isPartial: boolean;
+  isPractice: boolean;
+  sessionClass: SessionClass;
+}
 
-  if (!session || session.userId !== userId || (!session.report && !session.reportJob)) {
-    return null;
-  }
-
+export function resolveReportSessionMeta(session: {
+  config: unknown;
+  state: unknown;
+  status: string;
+  practice: boolean;
+  baseline: boolean;
+  report?: { partial: boolean } | null;
+}): ReportSessionMeta {
   const configObj =
     session.config && typeof session.config === 'object'
       ? (session.config as Record<string, unknown>)
@@ -150,6 +145,105 @@ export async function getReportViewData(
     sessionClass = 'normal';
   }
 
+  return {
+    topicId,
+    topicTitle: topicLabel(topicId),
+    sessionStyle: styleLabel(styleRaw),
+    sessionLength: lengthLabel(lengthRaw),
+    isPartial,
+    isPractice,
+    sessionClass,
+  };
+}
+
+export function parseDimensionScores(raw: unknown): ReportDimensionScores {
+  const rawDims = (raw && typeof raw === 'object' ? raw : {}) as RawDimensions;
+  return {
+    correctness: Number(rawDims.correctness) || 5,
+    depth: Number(rawDims.depth) || 5,
+    tradeoffs: Number(rawDims.tradeoffs) || 5,
+    communication: Number(rawDims.communication) || 5,
+  };
+}
+
+export function parseReportGaps(
+  raw: unknown,
+  conceptMap: Map<string, { title: string; summary: string }>,
+): ReportGapItem[] {
+  const rawGaps = (Array.isArray(raw) ? raw : []) as RawGap[];
+  return rawGaps.map((g) => {
+    const cId = typeof g.conceptId === 'string' ? g.conceptId : '';
+    const resolved = conceptMap.get(cId);
+    const severityRaw = String(g.severity);
+    const severity: 'low' | 'medium' | 'high' =
+      severityRaw === 'high' ||
+      severityRaw === 'medium' ||
+      severityRaw === 'low'
+        ? severityRaw
+        : 'medium';
+
+    return {
+      conceptId: cId,
+      conceptTitle: resolved?.title ?? cId,
+      severity,
+      note: typeof g.note === 'string' ? g.note : '',
+    };
+  });
+}
+
+export function parseReportStrengths(
+  raw: unknown,
+  conceptMap: Map<string, { title: string; summary: string }>,
+): ReportStrengthItem[] {
+  const rawStrengths = (Array.isArray(raw) ? raw : []) as RawStrength[];
+  return rawStrengths.map((s) => {
+    const cId = typeof s.conceptId === 'string' ? s.conceptId : '';
+    const resolved = conceptMap.get(cId);
+    return {
+      conceptId: cId,
+      conceptTitle: resolved?.title ?? cId,
+      note: typeof s.note === 'string' ? s.note : '',
+    };
+  });
+}
+
+/**
+ * Loads and constructs all data required for the Report UI.
+ */
+export async function getReportViewData(
+  sessionId: string,
+  userId: string,
+  db: DbClient = prisma,
+): Promise<ReportViewData | null> {
+  const session = await db.session.findUnique({
+    where: { id: sessionId },
+    include: {
+      report: true,
+      reportJob: true,
+      messages: {
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  });
+
+  if (
+    !session ||
+    session.userId !== userId ||
+    (!session.report && !session.reportJob)
+  ) {
+    return null;
+  }
+
+  const {
+    topicId,
+    topicTitle,
+    sessionStyle,
+    sessionLength,
+    isPartial,
+    isPractice,
+    sessionClass,
+  } = resolveReportSessionMeta(session);
+
   const started = new Date(session.startedAt);
   const ended = session.endedAt ? new Date(session.endedAt) : started;
   const durationMs = Math.max(0, ended.getTime() - started.getTime());
@@ -160,9 +254,9 @@ export async function getReportViewData(
     return {
       sessionId: session.id,
       topicId,
-      topicTitle: topicLabel(topicId),
-      sessionStyle: styleLabel(styleRaw),
-      sessionLength: lengthLabel(lengthRaw),
+      topicTitle,
+      sessionStyle,
+      sessionLength,
       sessionClass,
       dateLabel: formatReportDate(started),
       durationMinutes,
@@ -182,6 +276,8 @@ export async function getReportViewData(
       isPractice,
       jobStatus,
       hasReport: false,
+      feedbackVerdict: null,
+      feedbackNote: null,
     };
   }
 
@@ -191,52 +287,9 @@ export async function getReportViewData(
     conceptMap.set(c.id, { title: c.title, summary: c.summary });
   }
 
-  const rawGaps = (Array.isArray(session.report.gaps)
-    ? session.report.gaps
-    : []) as RawGap[];
-
-  const gaps: ReportGapItem[] = rawGaps.map((g) => {
-    const cId = typeof g.conceptId === 'string' ? g.conceptId : '';
-    const resolved = conceptMap.get(cId);
-    const severityRaw = String(g.severity);
-    const severity: 'low' | 'medium' | 'high' =
-      severityRaw === 'high' || severityRaw === 'medium' || severityRaw === 'low'
-        ? severityRaw
-        : 'medium';
-
-    return {
-      conceptId: cId,
-      conceptTitle: resolved?.title ?? cId,
-      severity,
-      note: typeof g.note === 'string' ? g.note : '',
-    };
-  });
-
-  const rawStrengths = (Array.isArray(session.report.strengths)
-    ? session.report.strengths
-    : []) as RawStrength[];
-
-  const strengths: ReportStrengthItem[] = rawStrengths.map((s) => {
-    const cId = typeof s.conceptId === 'string' ? s.conceptId : '';
-    const resolved = conceptMap.get(cId);
-    return {
-      conceptId: cId,
-      conceptTitle: resolved?.title ?? cId,
-      note: typeof s.note === 'string' ? s.note : '',
-    };
-  });
-
-  const rawDims = (session.report.dimensions &&
-  typeof session.report.dimensions === 'object'
-    ? session.report.dimensions
-    : {}) as RawDimensions;
-
-  const dimensionScores: ReportDimensionScores = {
-    correctness: Number(rawDims.correctness) || 5,
-    depth: Number(rawDims.depth) || 5,
-    tradeoffs: Number(rawDims.tradeoffs) || 5,
-    communication: Number(rawDims.communication) || 5,
-  };
+  const gaps = parseReportGaps(session.report.gaps, conceptMap);
+  const strengths = parseReportStrengths(session.report.strengths, conceptMap);
+  const dimensionScores = parseDimensionScores(session.report.dimensions);
 
   const overallScore =
     session.report.overall ??
@@ -262,9 +315,9 @@ export async function getReportViewData(
   return {
     sessionId: session.id,
     topicId,
-    topicTitle: topicLabel(topicId),
-    sessionStyle: styleLabel(styleRaw),
-    sessionLength: lengthLabel(lengthRaw),
+    topicTitle,
+    sessionStyle,
+    sessionLength,
     sessionClass,
     dateLabel: formatReportDate(started),
     durationMinutes,
@@ -279,5 +332,7 @@ export async function getReportViewData(
     isPractice,
     jobStatus,
     hasReport: true,
+    feedbackVerdict: session.report.feedbackVerdict ?? null,
+    feedbackNote: session.report.feedbackNote ?? null,
   };
 }

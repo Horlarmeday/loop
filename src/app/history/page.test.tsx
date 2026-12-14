@@ -46,6 +46,9 @@ describe('HistoryPage', () => {
     expect(
       screen.getByRole('link', { name: 'Start interview' }),
     ).toHaveAttribute('href', '/start-interview');
+    expect(
+      screen.getByRole('link', { name: 'Evaluator feedback' }),
+    ).toHaveAttribute('href', '/feedback');
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
       'href',
       '/',
