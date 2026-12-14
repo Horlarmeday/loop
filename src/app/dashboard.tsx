@@ -286,6 +286,12 @@ export function Dashboard({
                 View readiness verdicts
               </Link>
               <Link
+                href="/outcomes"
+                className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors after:text-text-tertiary after:content-['→']"
+              >
+                Real interview outcomes
+              </Link>
+              <Link
                 href="/proficiency"
                 className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors after:text-text-tertiary after:content-['→']"
               >

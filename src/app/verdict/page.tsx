@@ -1,6 +1,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { getDashboardData } from '@/lib/dashboard';
 import type { TrendSeriesItem } from '@/lib/dashboard/types';
+import { listRealInterviewOutcomes } from '@/lib/outcomes';
 import { getUserVerdicts } from '@/lib/verdict';
 import { VerdictView, type VerdictTopicItem } from './verdict-view';
 
@@ -19,13 +20,17 @@ export default async function VerdictPage(props: VerdictPageProps) {
   const activeTopicId = params?.topic;
 
   let items: VerdictTopicItem[] = [];
+  let recordedOutcomeCount = 0;
   let error = false;
 
   try {
-    const [verdicts, dashboardData] = await Promise.all([
+    const [verdicts, dashboardData, outcomes] = await Promise.all([
       getUserVerdicts(user.id),
       getDashboardData(user.id),
+      listRealInterviewOutcomes(user.id),
     ]);
+
+    recordedOutcomeCount = outcomes.length;
 
     const trendMap = new Map<string, TrendSeriesItem>();
     for (const trend of dashboardData.trends) {
@@ -53,6 +58,11 @@ export default async function VerdictPage(props: VerdictPageProps) {
   }
 
   return (
-    <VerdictView items={items} activeTopicId={activeTopicId} error={error} />
+    <VerdictView
+      items={items}
+      activeTopicId={activeTopicId}
+      recordedOutcomeCount={recordedOutcomeCount}
+      error={error}
+    />
   );
 }

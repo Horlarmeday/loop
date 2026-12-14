@@ -12,6 +12,7 @@ const mockUser = {
 
 const getUserVerdictsMock = vi.fn();
 const getDashboardDataMock = vi.fn();
+const listRealInterviewOutcomesMock = vi.fn();
 
 vi.mock('@/lib/auth', () => ({
   getCurrentUser: vi.fn().mockImplementation(async () => mockUser),
@@ -23,6 +24,11 @@ vi.mock('@/lib/verdict', () => ({
 
 vi.mock('@/lib/dashboard', () => ({
   getDashboardData: (...args: unknown[]) => getDashboardDataMock(...args),
+}));
+
+vi.mock('@/lib/outcomes', () => ({
+  listRealInterviewOutcomes: (...args: unknown[]) =>
+    listRealInterviewOutcomesMock(...args),
 }));
 
 const { default: VerdictPage } = await import('./page');
@@ -94,6 +100,7 @@ function makeDashboardData(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  listRealInterviewOutcomesMock.mockResolvedValue([]);
 });
 
 describe('VerdictPage', () => {
@@ -130,6 +137,7 @@ describe('VerdictPage', () => {
 
     expect(getUserVerdictsMock).toHaveBeenCalledWith('user-1');
     expect(getDashboardDataMock).toHaveBeenCalledWith('user-1');
+    expect(listRealInterviewOutcomesMock).toHaveBeenCalledWith('user-1');
 
     expect(
       screen.getByRole('heading', { level: 2, name: 'System design' }),
@@ -175,6 +183,38 @@ describe('VerdictPage', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(
       screen.getByText('Readiness verdicts are unavailable.'),
+    ).toBeInTheDocument();
+  });
+
+  it('uses distinct recordedOutcomeCount in summary rather than summing multi-topic counts', async () => {
+    getUserVerdictsMock.mockResolvedValue([
+      {
+        ...makeVerdict('system-design', 'System design'),
+        calibration: {
+          status: 'uncalibrated',
+          sampleSize: 1,
+          label: 'Uncalibrated · based on 1 real outcome',
+          accuracyPercent: 100,
+        },
+      },
+      {
+        ...makeVerdict('postgres', 'Postgres'),
+        calibration: {
+          status: 'uncalibrated',
+          sampleSize: 1,
+          label: 'Uncalibrated · based on 1 real outcome',
+          accuracyPercent: 100,
+        },
+      },
+    ]);
+    getDashboardDataMock.mockResolvedValue(makeDashboardData());
+    listRealInterviewOutcomesMock.mockResolvedValue([{ id: 'out-1' }]);
+
+    const jsx = await VerdictPage({});
+    render(jsx);
+
+    expect(
+      screen.getByText('Uncalibrated · 1 real outcome'),
     ).toBeInTheDocument();
   });
 });

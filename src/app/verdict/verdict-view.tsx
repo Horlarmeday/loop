@@ -12,19 +12,20 @@ export interface VerdictTopicItem {
 export function VerdictView({
   items,
   activeTopicId,
+  recordedOutcomeCount,
   error = false,
 }: {
   items: VerdictTopicItem[];
   activeTopicId?: string;
+  recordedOutcomeCount?: number;
   error?: boolean;
 }) {
   const totalCount = items.length;
   const passingCount = items.filter((i) => i.verdict.status === 'PASS').length;
   const notReadyCount = totalCount - passingCount;
-  const totalOutcomes = items.reduce(
-    (sum, i) => sum + i.verdict.calibration.sampleSize,
-    0,
-  );
+  const totalOutcomes =
+    recordedOutcomeCount ??
+    items.reduce((sum, i) => sum + i.verdict.calibration.sampleSize, 0);
   const allCalibrated =
     totalCount > 0 &&
     items.every((i) => i.verdict.calibration.status === 'calibrated');
@@ -67,12 +68,20 @@ export function VerdictView({
                 {lede}
               </p>
             </div>
-            <Link
-              href="/"
-              className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors before:text-text-tertiary before:content-['←']"
-            >
-              Dashboard
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/outcomes"
+                className="border-border-default bg-background-raised text-text-primary hover:bg-background-overlay inline-flex min-h-11 items-center justify-center rounded-[var(--radius)] border px-3.5 py-2 text-[13px] font-semibold no-underline transition-colors"
+              >
+                Record real outcome
+              </Link>
+              <Link
+                href="/"
+                className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors before:text-text-tertiary before:content-['←']"
+              >
+                Dashboard
+              </Link>
+            </div>
           </header>
 
           {error && (
@@ -143,6 +152,12 @@ export function VerdictView({
                   {allCalibrated ? 'Calibrated' : 'Uncalibrated'} ·{' '}
                   {totalOutcomes} real outcome{totalOutcomes === 1 ? '' : 's'}
                 </span>
+                <Link
+                  href="/outcomes"
+                  className="text-accent hover:text-accent-hover mt-1 inline-block font-mono text-[11px] font-semibold no-underline"
+                >
+                  Accuracy log →
+                </Link>
               </div>
             </section>
           )}

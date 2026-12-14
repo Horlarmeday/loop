@@ -42,6 +42,7 @@ model User {
   reportJobs ReportJob[]
   proficiencies UserConceptProficiency[]
   questionExposures UserQuestionExposure[]
+  realInterviewOutcomes RealInterviewOutcome[]
 }
 
 model Session {
@@ -221,6 +222,28 @@ model UserQuestionExposure {
   @@unique([userId, questionId])
   @@index([userId, lastSeenAt])
   @@index([questionId])
+}
+
+enum VerdictStatus {
+  PASS
+  NOT_READY
+}
+
+model RealInterviewOutcome {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicIds        String[]
+  date            DateTime
+  passed          Boolean
+  standingVerdict VerdictStatus
+  topicVerdicts   Json
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([userId, date])
+  @@index([userId, createdAt])
 }
 
 
