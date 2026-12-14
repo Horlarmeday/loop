@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { CalibrationCaveat } from '@/components/ui/calibration-caveat';
 import { CriteriaChecklist } from '@/components/ui/criteria-checklist';
 import { TrendSparkline } from '@/components/ui/trend-sparkline';
@@ -68,6 +69,12 @@ export function VerdictCard({
           <span className="text-text-tertiary font-mono text-[10px] tabular-nums">
             Evaluated {formatEvaluatedDate(verdict.evaluatedAt)}
           </span>
+          <Link
+            href={`/outcomes?topic=${verdict.topicId}`}
+            className="text-accent hover:text-accent-hover font-mono text-[11px] font-semibold no-underline"
+          >
+            Record real outcome
+          </Link>
         </div>
       </header>
 

@@ -163,6 +163,9 @@ describe('DashboardPage', () => {
     expect(
       screen.getByRole('link', { name: 'View readiness verdicts' }),
     ).toHaveAttribute('href', '/verdict');
+    expect(
+      screen.getByRole('link', { name: 'Real interview outcomes' }),
+    ).toHaveAttribute('href', '/outcomes');
     expect(screen.getByRole('link', { name: /System design/ })).toHaveAttribute(
       'href',
       '/verdict?topic=system-design#system-design',

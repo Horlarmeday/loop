@@ -131,6 +131,12 @@ describe('VerdictView', () => {
       'href',
       '/',
     );
+    expect(
+      screen.getByRole('link', { name: 'Accuracy log →' }),
+    ).toHaveAttribute('href', '/outcomes');
+    expect(
+      screen.getAllByRole('link', { name: 'Record real outcome' })[0],
+    ).toHaveAttribute('href', '/outcomes');
 
     const summary = screen.getByRole('region', { name: 'Verdict summary' });
     expect(within(summary).getByText('2')).toBeInTheDocument();
@@ -156,6 +162,12 @@ describe('VerdictView', () => {
     expect(
       screen.getByText('All senior bar criteria are currently met.'),
     ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('article', { name: 'Postgres' })).getByRole(
+        'link',
+        { name: 'Record real outcome' },
+      ),
+    ).toHaveAttribute('href', '/outcomes?topic=postgres');
   });
 
   it('highlights the active topic card when activeTopicId matches', () => {

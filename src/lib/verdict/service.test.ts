@@ -4,6 +4,7 @@ const userFindUniqueMock = vi.fn();
 const sessionFindFirstMock = vi.fn();
 const sessionFindManyMock = vi.fn();
 const userConceptProficiencyFindManyMock = vi.fn();
+const realInterviewOutcomeFindManyMock = vi.fn();
 const getConceptsByTopicMock = vi.fn();
 
 vi.mock('@/lib/db', () => ({
@@ -18,6 +19,9 @@ vi.mock('@/lib/db', () => ({
     userConceptProficiency: {
       findMany: userConceptProficiencyFindManyMock,
     },
+    realInterviewOutcome: {
+      findMany: realInterviewOutcomeFindManyMock,
+    },
   },
 }));
 
@@ -30,6 +34,7 @@ const { getTopicVerdict, getUserVerdicts } = await import('./service');
 describe('Verdict Service (Tier-1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    realInterviewOutcomeFindManyMock.mockResolvedValue([]);
   });
 
   describe('getTopicVerdict', () => {
@@ -192,6 +197,47 @@ describe('Verdict Service (Tier-1)', () => {
       );
       expect(verdict.evidence.failingConcepts).toHaveLength(1);
     });
+
+    it('uses stored real outcomes and per-topic snapshot verdicts for calibration and accuracy', async () => {
+      getConceptsByTopicMock.mockResolvedValue([
+        { id: 'c1', title: 'Horizontal Scaling', topicId: 'system-design' },
+      ]);
+      userConceptProficiencyFindManyMock.mockResolvedValue([]);
+      sessionFindManyMock.mockResolvedValue([]);
+
+      realInterviewOutcomeFindManyMock.mockResolvedValue(
+        Array.from({ length: 5 }, (_, i) => ({
+          id: `out-${i + 1}`,
+          userId: 'user-1',
+          topicIds: ['system-design', 'postgres'],
+          date: new Date(`2026-09-0${i + 1}T00:00:00Z`),
+          passed: i < 4,
+          standingVerdict: 'NOT_READY', // multi-topic combined was NOT_READY
+          topicVerdicts: {
+            'system-design': {
+              status: 'PASS', // frozen PASS for system-design
+              blockingReason: null,
+              namedBarTitle: 'Senior system design loop at a big tech company',
+              evaluatedAt: `2026-09-0${i + 1}T00:00:00Z`,
+            },
+            postgres: {
+              status: 'NOT_READY',
+              blockingReason: 'Coverage low',
+              namedBarTitle: 'Senior postgres loop',
+              evaluatedAt: `2026-09-0${i + 1}T00:00:00Z`,
+            },
+          },
+          notes: null,
+          createdAt: new Date(`2026-09-0${i + 1}T12:00:00Z`),
+          updatedAt: new Date(`2026-09-0${i + 1}T12:00:00Z`),
+        })),
+      );
+
+      const sdVerdict = await getTopicVerdict('user-1', 'system-design');
+      expect(sdVerdict.calibration.status).toBe('calibrated');
+      expect(sdVerdict.calibration.sampleSize).toBe(5);
+      expect(sdVerdict.calibration.accuracyPercent).toBe(80); // 4/5 passed when system-design was PASS
+    });
   });
 
   describe('getUserVerdicts', () => {
@@ -262,8 +308,28 @@ describe('Verdict Service (Tier-1)', () => {
 
       await getUserVerdicts('user-1');
 
-      // 1 session.findMany call in getUserVerdicts, 0 in child getTopicVerdict calls
+      // 1 session.findMany and 1 realInterviewOutcome.findMany call in getUserVerdicts
       expect(sessionFindManyMock).toHaveBeenCalledTimes(1);
+      expect(realInterviewOutcomeFindManyMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('evaluates all TOPIC_IDS when includeAllTopics option is true', async () => {
+      userFindUniqueMock.mockResolvedValue({
+        id: 'user-1',
+        activeTopics: ['system-design'],
+      });
+      sessionFindFirstMock.mockResolvedValue({
+        id: 'baseline-sess',
+      });
+      getConceptsByTopicMock.mockResolvedValue([]);
+      userConceptProficiencyFindManyMock.mockResolvedValue([]);
+      sessionFindManyMock.mockResolvedValue([]);
+
+      const verdicts = await getUserVerdicts('user-1', undefined, {
+        includeAllTopics: true,
+      });
+
+      expect(verdicts).toHaveLength(6);
     });
   });
 });
