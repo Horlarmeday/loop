@@ -47,8 +47,10 @@ const mockReportData: ReportViewData = {
   dateLabel: 'Today',
   durationMinutes: 32,
   overallScore: 6,
-  takeaway: 'Your designs do not quantify: you named the tradeoff but never sized it.',
-  modelAnswer: 'A senior engineer would start by bounding peak write throughput...',
+  takeaway:
+    'Your designs do not quantify: you named the tradeoff but never sized it.',
+  modelAnswer:
+    'A senior engineer would start by bounding peak write throughput...',
   dimensionScores: {
     correctness: 7,
     depth: 6,
@@ -86,6 +88,8 @@ const mockReportData: ReportViewData = {
   isPractice: false,
   jobStatus: 'COMPLETED',
   hasReport: true,
+  feedbackVerdict: null,
+  feedbackNote: null,
 };
 
 beforeEach(() => {
@@ -118,10 +122,14 @@ describe('ReportPage & ReportView', () => {
       jobStatus: 'PENDING',
     });
 
-    const jsx = await ReportPage({ params: Promise.resolve({ id: 'session-1' }) });
+    const jsx = await ReportPage({
+      params: Promise.resolve({ id: 'session-1' }),
+    });
     render(jsx);
 
-    expect(screen.getByText(/Your report is being prepared/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your report is being prepared/i),
+    ).toBeInTheDocument();
   });
 
   it('renders failed component when report job failed', async () => {
@@ -131,7 +139,9 @@ describe('ReportPage & ReportView', () => {
       jobStatus: 'FAILED',
     });
 
-    const jsx = await ReportPage({ params: Promise.resolve({ id: 'session-1' }) });
+    const jsx = await ReportPage({
+      params: Promise.resolve({ id: 'session-1' }),
+    });
     render(jsx);
 
     expect(
@@ -165,15 +175,31 @@ describe('ReportPage & ReportView', () => {
       screen.getByText(/Storage sizing and IOPS calculations were omitted/i),
     ).toBeInTheDocument();
 
-    const drillLink = screen.getByRole('link', { name: /Drill this concept →/i });
+    const drillLink = screen.getByRole('link', {
+      name: /Drill this concept →/i,
+    });
     expect(drillLink).toHaveAttribute(
       'href',
       '/start-interview?topic=system-design&concept=capacity-estimation&mode=drill',
     );
 
+    // Assert feedback control renders between gaps/strengths and transcript
+    expect(screen.getByText('Evaluator judgement')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agree' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Disagree' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /View feedback set/i }),
+    ).toHaveAttribute('href', '/feedback');
+
     // Assert transcript
-    expect(screen.getByText('Design a distributed rate limiter.')).toBeInTheDocument();
-    expect(screen.getByText('I would use Redis token bucket.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Design a distributed rate limiter.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('I would use Redis token bucket.'),
+    ).toBeInTheDocument();
 
     // Strictly no celebratory copy
     expectNothingForbidden();

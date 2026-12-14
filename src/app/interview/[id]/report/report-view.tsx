@@ -2,9 +2,11 @@ import Link from 'next/link';
 import { SessionMarker } from '@/components/ui/session-marker';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import type { ReportViewData } from '@/lib/report/types';
+import { ReportFeedback } from './report-feedback';
 
 export function ReportView({ data }: { data: ReportViewData }) {
   const {
+    sessionId,
     topicId,
     topicTitle,
     sessionStyle,
@@ -21,6 +23,8 @@ export function ReportView({ data }: { data: ReportViewData }) {
     transcript,
     isPartial,
     isPractice,
+    feedbackVerdict,
+    feedbackNote,
   } = data;
 
   return (
@@ -143,7 +147,11 @@ export function ReportView({ data }: { data: ReportViewData }) {
               Evaluator dimensions
             </span>
             <span className="font-mono text-xs tabular-nums text-text-secondary">
-              Overall: <strong className="text-text-primary font-semibold">{overallScore}</strong> / 10
+              Overall:{' '}
+              <strong className="text-text-primary font-semibold">
+                {overallScore}
+              </strong>{' '}
+              / 10
             </span>
           </div>
 
@@ -249,7 +257,16 @@ export function ReportView({ data }: { data: ReportViewData }) {
         )}
 
         {/* 
-          6. FULL VERBATIM TRANSCRIPT
+          6. EVALUATOR JUDGEMENT FEEDBACK
+        */}
+        <ReportFeedback
+          sessionId={sessionId}
+          initialVerdict={feedbackVerdict}
+          initialNote={feedbackNote}
+        />
+
+        {/* 
+          7. FULL VERBATIM TRANSCRIPT
           Long-form editorial measure in dark theme.
         */}
         <section aria-labelledby="transcript-heading" className="pt-4">

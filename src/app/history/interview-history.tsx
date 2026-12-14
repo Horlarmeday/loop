@@ -54,12 +54,20 @@ export function InterviewHistory({
                 {lede}
               </p>
             </div>
-            <Link
-              href="/"
-              className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors before:text-text-tertiary before:content-['←']"
-            >
-              Dashboard
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/feedback"
+                className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors after:text-text-tertiary after:content-['→']"
+              >
+                Evaluator feedback
+              </Link>
+              <Link
+                href="/"
+                className="text-text-secondary hover:text-text-primary inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold no-underline transition-colors before:text-text-tertiary before:content-['←']"
+              >
+                Dashboard
+              </Link>
+            </div>
           </header>
 
           {error && (
@@ -121,43 +129,43 @@ export function InterviewHistory({
                       role="listitem"
                       className="border-border-subtle hover:bg-background-raised/50 grid min-h-[58px] grid-cols-[minmax(0,1.4fr)_minmax(130px,0.8fr)_100px_86px_24px] items-center gap-4 border-b py-2 text-text-primary no-underline transition-colors last:border-b-0 max-[720px]:grid-cols-[minmax(0,1fr)_auto_20px] max-[720px]:gap-x-3 max-[720px]:gap-y-2 max-[720px]:py-3"
                     >
-                    <div className="min-w-0 max-[720px]:col-span-1">
-                      <strong className="text-text-primary text-[13px] font-semibold block">
-                        {session.topicTitle}
-                      </strong>
-                      <span className="text-text-tertiary text-[11px] block truncate">
-                        {session.questionPrompt}
-                      </span>
-                    </div>
-                    <span className="text-text-tertiary text-[11px] max-[720px]:col-start-1 max-[720px]:row-start-2">
-                      {session.dateLabel} · {session.durationMinutes} min
-                    </span>
-                    <div className="flex items-center gap-2 max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:justify-self-end">
-                      <SessionMarker sessionClass={session.sessionClass} />
-                      {session.resumable && (
-                        <span
-                          className="border-accent/40 bg-accent-subtle text-accent hover:bg-accent/20 rounded px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider uppercase transition-colors"
-                          aria-label="Resume interrupted session"
-                        >
-                          Resume
+                      <div className="min-w-0 max-[720px]:col-span-1">
+                        <strong className="text-text-primary text-[13px] font-semibold block">
+                          {session.topicTitle}
+                        </strong>
+                        <span className="text-text-tertiary text-[11px] block truncate">
+                          {session.questionPrompt}
                         </span>
-                      )}
-                    </div>
-                    <span
-                      className={`text-right tabular-nums max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:justify-self-end ${
-                        session.scoreLabel !== 'Excluded'
-                          ? 'font-mono text-[12px] font-[650] text-text-primary'
-                          : 'text-[12px] font-medium text-text-tertiary'
-                      }`}
-                    >
-                      {session.scoreLabel}
-                    </span>
-                    <span
-                      className="row-arrow text-right text-[18px] text-text-tertiary max-[720px]:col-start-3 max-[720px]:row-span-2"
-                      aria-hidden="true"
-                    >
-                      ›
-                    </span>
+                      </div>
+                      <span className="text-text-tertiary text-[11px] max-[720px]:col-start-1 max-[720px]:row-start-2">
+                        {session.dateLabel} · {session.durationMinutes} min
+                      </span>
+                      <div className="flex items-center gap-2 max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:justify-self-end">
+                        <SessionMarker sessionClass={session.sessionClass} />
+                        {session.resumable && (
+                          <span
+                            className="border-accent/40 bg-accent-subtle text-accent hover:bg-accent/20 rounded px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider uppercase transition-colors"
+                            aria-label="Resume interrupted session"
+                          >
+                            Resume
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-right tabular-nums max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:justify-self-end ${
+                          session.scoreLabel !== 'Excluded'
+                            ? 'font-mono text-[12px] font-[650] text-text-primary'
+                            : 'text-[12px] font-medium text-text-tertiary'
+                        }`}
+                      >
+                        {session.scoreLabel}
+                      </span>
+                      <span
+                        className="row-arrow text-right text-[18px] text-text-tertiary max-[720px]:col-start-3 max-[720px]:row-span-2"
+                        aria-hidden="true"
+                      >
+                        ›
+                      </span>
                     </Link>
                   );
                 })}
