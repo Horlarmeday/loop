@@ -490,5 +490,44 @@ describe('useVoiceRoom Hook (Tier-1 State Machine Tests)', () => {
 
       expect(result.current.room.state.phase).toBe('complete');
     });
+
+    it('skips onPersistTurn when turn_complete has persisted: true and forwards endTurn on finishAnswer', async () => {
+      const endTurn = vi.fn();
+      const sessionWithEndTurn = {
+        ...mockVoiceSession,
+        endTurn,
+      } as unknown as VoiceSession;
+      const onPersistTurn = vi.fn();
+
+      const { result } = renderVoiceRoom({
+        voiceSession: sessionWithEndTurn,
+        onPersistTurn,
+      });
+
+      act(() => {
+        result.current.finishAnswer();
+      });
+      expect(endTurn).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await result.current.handleVoiceEvent({
+          type: 'user_transcript',
+          text: 'My spoken answer',
+          final: true,
+        });
+        await result.current.handleVoiceEvent({
+          type: 'assistant_transcript',
+          text: 'Follow-up question',
+        });
+        await result.current.handleVoiceEvent({
+          type: 'turn_complete',
+          persisted: true,
+          isCompleted: true,
+        });
+      });
+
+      expect(onPersistTurn).not.toHaveBeenCalled();
+      expect(result.current.room.state.phase).toBe('complete');
+    });
   });
 });

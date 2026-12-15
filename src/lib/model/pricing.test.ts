@@ -36,6 +36,21 @@ describe('calculateCostUsd', () => {
       ),
     ).toThrowError(UnknownModelPriceError);
   });
+
+  it('prices subscription CLI providers at zero incremental USD cost', () => {
+    expect(
+      calculateCostUsd(
+        { provider: 'claude-cli', model: 'opus' },
+        { tokensIn: 100_000, tokensOut: 10_000 },
+      ),
+    ).toBe(0);
+    expect(
+      calculateCostUsd(
+        { provider: 'gemini-cli', model: 'gemini-2.5-pro' },
+        { tokensIn: 100_000, tokensOut: 10_000 },
+      ),
+    ).toBe(0);
+  });
 });
 
 describe('routing table pricing coverage', () => {

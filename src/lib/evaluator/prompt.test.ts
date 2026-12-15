@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '@/lib/model/types';
+import { checkCurrentRubricAnchors } from './golden/anchors';
 import {
   assembleEvaluatorPrompt,
   assembleRetryMessage,
@@ -68,6 +69,7 @@ describe('Evaluator Prompt Assembly (Tier-1)', () => {
     expect(system).toContain('Communication (1-10)');
     expect(system).toContain('Overall Score (1-10)');
     expect(system).toContain('Unprompted identification of tradeoffs');
+    expect(checkCurrentRubricAnchors()).toEqual({ passed: true, issues: [] });
   });
 
   it('embeds all in-scope concept IDs, titles, and summaries in the catalog', () => {

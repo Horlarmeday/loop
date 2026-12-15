@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
-import type { VoiceEvent, VoiceSession } from '@/lib/voice';
+import type { VoiceEvent, VoiceProvider, VoiceSession } from '@/lib/voice';
 import { useAudioPlayback } from './use-audio-playback';
 import { useMicrophone } from './use-microphone';
 import { toFailure, useRoom, type RoomPhase } from './use-room';
@@ -25,6 +25,11 @@ export interface UseVoiceRoomOptions {
     voice?: string;
     apiKey?: string;
     token?: string;
+    provider?: VoiceProvider;
+    turnUrl?: string;
+    ttsUrl?: string;
+    ttsAvailable?: boolean;
+    initialPrompt?: string;
   }>;
   onPersistTurn?: (turn: {
     userContent: string;
@@ -106,6 +111,7 @@ export function useVoiceRoom({
 
   const currentTurnUserTranscriptRef = useRef('');
   const currentTurnAssistantTranscriptRef = useRef('');
+  const hasAudioThisTurnRef = useRef(false);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deliberatePauseTimeoutRef = useRef<ReturnType<
     typeof setTimeout
@@ -181,6 +187,7 @@ export function useVoiceRoom({
     }
     hasSpokenRef.current = false;
     setVoiceStage('deliberate-pause');
+    voiceSessionRef.current?.endTurn?.();
 
     if (deliberatePauseTimeoutRef.current) {
       clearTimeout(deliberatePauseTimeoutRef.current);
@@ -207,6 +214,7 @@ export function useVoiceRoom({
 
       switch (event.type) {
         case 'audio': {
+          hasAudioThisTurnRef.current = true;
           playback.playChunk(event.chunk);
           setVoiceStage('interviewer-speaking');
           break;
@@ -220,6 +228,7 @@ export function useVoiceRoom({
           break;
         }
         case 'interrupted': {
+          hasAudioThisTurnRef.current = false;
           playback.interrupt();
           setVoiceStage('interrupted');
           break;
@@ -228,16 +237,23 @@ export function useVoiceRoom({
           const userContent = currentTurnUserTranscriptRef.current.trim();
           const assistantContent =
             currentTurnAssistantTranscriptRef.current.trim();
+          const hadAudio = hasAudioThisTurnRef.current;
 
           currentTurnUserTranscriptRef.current = '';
           currentTurnAssistantTranscriptRef.current = '';
+          hasAudioThisTurnRef.current = false;
 
           room.appendVoiceTurn({
             userContent,
             assistantContent,
+            isCompleted: event.isCompleted,
           });
 
-          if (onPersistTurn && (userContent || assistantContent)) {
+          if (
+            !event.persisted &&
+            onPersistTurn &&
+            (userContent || assistantContent)
+          ) {
             try {
               const res = await onPersistTurn({
                 userContent,
@@ -260,7 +276,7 @@ export function useVoiceRoom({
             }
           }
 
-          if (!playback.isPlaying) {
+          if (!playback.isPlaying && !hadAudio) {
             setVoiceStage('candidate-speaking');
           }
           break;

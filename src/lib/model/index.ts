@@ -1,6 +1,11 @@
 import { providers } from './providers';
 import { routingTable } from './routing';
-import type { LanguageModel, ModelRole, RoutingTable } from './types';
+import type {
+  LanguageModel,
+  ModelRole,
+  ModelRoute,
+  RoutingTable,
+} from './types';
 
 export type {
   ChatMessage,
@@ -13,19 +18,37 @@ export type {
   TokenUsage,
 } from './types';
 
+function parseModelSpec(raw: string | undefined): ModelRoute | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const slashIdx = trimmed.indexOf('/');
+  if (slashIdx <= 0 || slashIdx === trimmed.length - 1) {
+    return null;
+  }
+  return {
+    provider: trimmed.slice(0, slashIdx),
+    model: trimmed.slice(slashIdx + 1),
+  };
+}
+
 export function getModel(
   role: ModelRole,
   table: RoutingTable = routingTable,
 ): LanguageModel {
   let route = table[role];
 
-  if (role === 'evaluator') {
-    if (process.env.EVALUATOR_MODEL) {
-      const [provider, model] = process.env.EVALUATOR_MODEL.split('/');
-      if (provider && model) {
-        route = { provider, model };
-      }
+  if (table === routingTable) {
+    const roleOverride = parseModelSpec(
+      process.env[`${role.toUpperCase()}_MODEL`],
+    );
+    const defaultOverride = parseModelSpec(process.env.LOOP_DEFAULT_MODEL);
+
+    if (roleOverride) {
+      route = roleOverride;
+    } else if (defaultOverride) {
+      route = defaultOverride;
     } else if (
+      role === 'evaluator' &&
       route.provider === 'anthropic' &&
       !process.env.ANTHROPIC_API_KEY &&
       process.env.NODE_ENV !== 'production'

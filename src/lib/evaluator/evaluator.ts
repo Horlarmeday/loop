@@ -14,17 +14,14 @@ import {
   SessionConfigError,
   SessionError,
 } from '@/lib/session';
-import { assembleEvaluatorPrompt, assembleRetryMessage } from './prompt';
 import {
-  createReportSchema,
-  parseRawReportJson,
-  sanitizeReport,
-} from './schema';
+  evaluateTranscript,
+  EvaluatorValidationError,
+} from './evaluate-transcript';
 import type {
   EvaluatorConceptScope,
   EvaluatorResult,
   ReportData,
-  SanitizeReportResult,
 } from './types';
 
 export interface EvaluateSessionOptions {
@@ -129,7 +126,6 @@ export async function evaluateSession(
     );
   }
 
-  const conceptIds = concepts.map((c) => c.id);
   const conceptsInScope: EvaluatorConceptScope[] = concepts.map((c) => ({
     id: c.id,
     title: c.title,
@@ -142,69 +138,20 @@ export async function evaluateSession(
   }));
 
   const model = opts.modelOverride ?? getModel('evaluator');
-  const schema = createReportSchema(conceptIds);
-  const { system, messages } = assembleEvaluatorPrompt({
-    conceptsInScope,
-    transcript,
-  });
 
-  let totalTokensIn = 0;
-  let totalTokensOut = 0;
-  let attempts = 0;
-  let lastError = '';
-  let sanitizedResult: SanitizeReportResult | null = null;
-
-  // Attempt 1: Strict parse
-  attempts++;
-  const response1 = await model.generate({
-    system,
-    messages,
-    temperature: 0,
-    signal: opts.signal,
-  });
-  totalTokensIn += response1.usage?.tokensIn ?? 0;
-  totalTokensOut += response1.usage?.tokensOut ?? 0;
-
+  let evalResult: EvaluatorResult;
   try {
-    const parsed1 = parseRawReportJson(response1.text);
-    const validated1 = schema.parse(parsed1);
-    sanitizedResult = sanitizeReport(validated1, conceptIds);
-  } catch (err1) {
-    const errorMsg1 = err1 instanceof Error ? err1.message : String(err1);
-    lastError = errorMsg1;
-
-    // Attempt 2: Inject validation error into retry message
-    attempts++;
-    const retryMessage = assembleRetryMessage({
-      previousResponse: response1.text,
-      validationError: errorMsg1,
-    });
-    const retryMessages: ChatMessage[] = [
-      ...messages,
-      { role: 'assistant', content: response1.text },
-      retryMessage,
-    ];
-
-    const response2 = await model.generate({
-      system,
-      messages: retryMessages,
-      temperature: 0,
+    evalResult = await evaluateTranscript({
+      transcript,
+      conceptsInScope,
+      modelOverride: model,
       signal: opts.signal,
     });
-    totalTokensIn += response2.usage?.tokensIn ?? 0;
-    totalTokensOut += response2.usage?.tokensOut ?? 0;
-
-    try {
-      const parsed2 = parseRawReportJson(response2.text);
-      // On attempt 2: drop and log any remaining hallucinated concept IDs
-      sanitizedResult = sanitizeReport(parsed2, conceptIds);
-    } catch (err2) {
-      const errorMsg2 = err2 instanceof Error ? err2.message : String(err2);
-      lastError = `Attempt 1: ${errorMsg1}; Attempt 2: ${errorMsg2}`;
-
+  } catch (err) {
+    if (err instanceof EvaluatorValidationError) {
       const billedCost = calculateCostUsd(model, {
-        tokensIn: totalTokensIn,
-        tokensOut: totalTokensOut,
+        tokensIn: err.tokensIn,
+        tokensOut: err.tokensOut,
       });
 
       // Fail the job, preserve transcript and record billed spend
@@ -215,34 +162,40 @@ export async function evaluateSession(
             sessionId: session.id,
             userId: session.userId,
             status: 'FAILED',
-            attempts,
-            lastError,
+            attempts: err.attempts,
+            lastError: err.lastError,
             lockedAt: null,
           },
           update: {
             status: 'FAILED',
-            lastError,
+            lastError: err.lastError,
             lockedAt: null,
           },
         }),
         prisma.session.update({
           where: { id: session.id },
           data: {
-            tokensIn: { increment: totalTokensIn },
-            tokensOut: { increment: totalTokensOut },
+            tokensIn: { increment: err.tokensIn },
+            tokensOut: { increment: err.tokensOut },
             costUsd: { increment: billedCost },
           },
         }),
       ]);
 
-      throw new Error(`Evaluator failed after 1 retry: ${lastError}`);
+      throw new Error(`Evaluator failed after 1 retry: ${err.lastError}`);
     }
+    throw err;
   }
 
-  const costUsd = calculateCostUsd(model, {
+  const {
+    report,
     tokensIn: totalTokensIn,
     tokensOut: totalTokensOut,
-  });
+    costUsd,
+    attempts,
+    droppedStrengths,
+    droppedGaps,
+  } = evalResult;
 
   // ! ADR-0010: ABANDONED sessions, non-COMPLETED sessions, or sessions ending via
   // ! MANUAL_END write partial: true. Practice and partial sessions train proficiency
@@ -284,7 +237,7 @@ export async function evaluateSession(
 
   const proficiencyUpsertPromises = await buildProficiencyUpserts(prisma, {
     userId: session.userId,
-    report: sanitizedResult.report,
+    report,
     isApproved,
     baselineConceptIds,
   });
@@ -295,11 +248,11 @@ export async function evaluateSession(
         data: {
           sessionId: session.id,
           userId: session.userId,
-          overall: sanitizedResult.report.overall,
-          dimensions: sanitizedResult.report.dimensions as object,
-          strengths: sanitizedResult.report.strengths as object,
-          gaps: sanitizedResult.report.gaps as object,
-          modelAnswer: sanitizedResult.report.modelAnswer,
+          overall: report.overall,
+          dimensions: report.dimensions as object,
+          strengths: report.strengths as object,
+          gaps: report.gaps as object,
+          modelAnswer: report.modelAnswer,
           partial: isPartial,
           tokensIn: totalTokensIn,
           tokensOut: totalTokensOut,
@@ -352,22 +305,22 @@ export async function evaluateSession(
         model: model.model,
         provider: model.provider,
         attempts,
-        droppedStrengths: sanitizedResult.droppedStrengths,
-        droppedGaps: sanitizedResult.droppedGaps,
+        droppedStrengths,
+        droppedGaps,
       };
     }
     throw saveErr;
   }
 
   return {
-    report: sanitizedResult.report,
+    report,
     tokensIn: totalTokensIn,
     tokensOut: totalTokensOut,
     costUsd,
     model: model.model,
     provider: model.provider,
     attempts,
-    droppedStrengths: sanitizedResult.droppedStrengths,
-    droppedGaps: sanitizedResult.droppedGaps,
+    droppedStrengths,
+    droppedGaps,
   };
 }

@@ -16,6 +16,8 @@
     "db:seed": "jiti prisma/seed.ts",
     "db:seed:questions": "jiti scripts/seed-questions.ts",
     "approve": "jiti scripts/approve.ts",
+    "eval:gate": "jiti scripts/run-evaluator-gate.ts",
+    "eval:gate:dry": "jiti scripts/run-evaluator-gate.ts --dry-run",
     "postinstall": "prisma generate"
   },
   "prisma": {

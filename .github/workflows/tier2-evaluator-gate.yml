@@ -1,0 +1,67 @@
+name: Tier-2 Evaluator Quality Gate
+
+# ! ADR-0011: Do NOT run on every push. A full run executes 90 evaluator calls
+# ! (6 topics x 3 golden transcripts x 5 runs at temperature 0).
+# ! Noted ADR-0011 caveat: path-based triggers are fragile — a prompt edit made
+# ! outside src/lib/evaluator/** bypasses this PR trigger unless invoked manually.
+on:
+  pull_request:
+    paths:
+      - 'src/lib/evaluator/**'
+      - 'src/lib/model/routing.ts'
+      - 'src/lib/model/index.ts'
+      - 'src/lib/model/providers/**'
+      - 'scripts/run-evaluator-gate.ts'
+      - '.github/workflows/tier2-evaluator-gate.yml'
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Optional topic ID filter (leave blank for all topics)'
+        required: false
+        default: ''
+      model:
+        description: 'Optional provider/model override (e.g. anthropic/claude-sonnet-5)'
+        required: false
+        default: ''
+
+jobs:
+  evaluator-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22.22.2
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Tier-2 golden transcript + variance gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          ARGS="--json eval-gate-report.json"
+          if [ -n "${{ github.event.inputs.topic }}" ]; then
+            ARGS="$ARGS --topic ${{ github.event.inputs.topic }}"
+          fi
+          if [ -n "${{ github.event.inputs.model }}" ]; then
+            ARGS="$ARGS --model ${{ github.event.inputs.model }}"
+          fi
+          pnpm eval:gate $ARGS
+
+      - name: Upload Tier-2 gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tier2-evaluator-gate-report
+          path: eval-gate-report.json
+          if-no-files-found: ignore

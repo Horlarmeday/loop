@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { RoomView, TurnView } from '@/lib/interview/session-view';
-import { createVoiceSession, type VoiceSession } from '@/lib/voice';
+import {
+  createVoiceSession,
+  type VoiceProvider,
+  type VoiceSession,
+} from '@/lib/voice';
 import { Room } from './room';
 import { toFailure, type RoomFailure } from './use-room';
 import type { RoomMode } from './use-voice-room';
@@ -57,7 +61,7 @@ export function LiveRoom({
   const router = useRouter();
   const [createdSession] = useState<VoiceSession | null>(() =>
     !injectedVoiceSession && initialMode === 'voice' && view.status === 'ACTIVE'
-      ? createVoiceSession()
+      ? createVoiceSession({ provider: 'auto' })
       : null,
   );
   const voiceSession = injectedVoiceSession ?? createdSession;
@@ -99,6 +103,11 @@ export function LiveRoom({
       voice?: string;
       apiKey?: string;
       token?: string;
+      provider?: VoiceProvider;
+      turnUrl?: string;
+      ttsUrl?: string;
+      ttsAvailable?: boolean;
+      initialPrompt?: string;
     };
   }, [view.sessionId]);
 

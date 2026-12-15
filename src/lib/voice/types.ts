@@ -1,9 +1,12 @@
+export type VoiceProvider = 'gemini' | 'elevenlabs';
+export type VoiceSessionProviderOption = VoiceProvider | 'auto';
+
 export type VoiceEvent =
   | { type: 'user_transcript'; text: string; final: boolean }
   | { type: 'assistant_transcript'; text: string }
   | { type: 'audio'; chunk: Uint8Array }
   | { type: 'interrupted' }
-  | { type: 'turn_complete' }
+  | { type: 'turn_complete'; persisted?: boolean; isCompleted?: boolean }
   | { type: 'error'; message: string };
 
 export interface VoiceSessionConfig {
@@ -13,6 +16,11 @@ export interface VoiceSessionConfig {
   sessionId?: string;
   apiKey?: string;
   token?: string;
+  provider?: VoiceProvider;
+  turnUrl?: string;
+  ttsUrl?: string;
+  ttsAvailable?: boolean;
+  initialPrompt?: string;
 }
 
 export interface VoiceSessionMetrics {
@@ -26,6 +34,7 @@ export interface VoiceSession {
   connect(config: VoiceSessionConfig): Promise<void>;
   sendAudio(chunk: Uint8Array): void;
   sendText(text: string): void; // text-mode fallback over the same transport
+  endTurn?(): void;
   interrupt(): void;
   close(): Promise<void>;
   getMetrics(): VoiceSessionMetrics;
