@@ -442,6 +442,7 @@ export async function getDashboardData(
   const allUserSessions = await db.session.findMany({
     where: {
       userId,
+      type: 'INTERVIEW',
       status: { in: ['COMPLETED', 'FAILED', 'ABANDONED'] },
     },
     select: {
@@ -672,6 +673,7 @@ export async function getInterviewHistoryData(
   const sessions = await db.session.findMany({
     where: {
       userId,
+      type: 'INTERVIEW',
     },
     take: limit,
     select: {

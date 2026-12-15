@@ -15,7 +15,11 @@ vi.mock('@/lib/db', () => ({
       update: sessionUpdateMock,
     },
     $transaction: vi.fn(
-      async <T>(cb: (tx: { session: { update: typeof sessionUpdateMock } }) => Promise<T>): Promise<T> => {
+      async <T>(
+        cb: (tx: {
+          session: { update: typeof sessionUpdateMock };
+        }) => Promise<T>,
+      ): Promise<T> => {
         return cb({
           session: {
             update: sessionUpdateMock,
@@ -44,7 +48,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
   });
 
   it('marks text session idle > 30min as ABANDONED and not resumable', async () => {
-    const idleTime = new Date(now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 1000);
+    const idleTime = new Date(
+      now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 1000,
+    );
     sessionFindManyMock.mockResolvedValue([
       {
         id: 'sess-text-1',
@@ -134,7 +140,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
   it('enqueues ReportJob if substantive answer count >= 3', async () => {
     const longAnswer =
       'This is a comprehensive response that has well over fifty characters to count as substantive reasoning.';
-    const idleTime = new Date(now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000);
+    const idleTime = new Date(
+      now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000,
+    );
 
     sessionFindManyMock.mockResolvedValue([
       {
@@ -161,7 +169,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
 
   it('does not enqueue ReportJob if substantive answers < 3', async () => {
     const shortAnswer = 'Yes.';
-    const idleTime = new Date(now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000);
+    const idleTime = new Date(
+      now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000,
+    );
 
     sessionFindManyMock.mockResolvedValue([
       {
@@ -209,7 +219,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
   });
 
   it('catches and isolates per-session errors without throwing', async () => {
-    const idleTime = new Date(now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000);
+    const idleTime = new Date(
+      now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000,
+    );
     sessionFindManyMock.mockResolvedValue([
       {
         id: 'sess-err',
@@ -232,7 +244,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
   });
 
   it('recovers voice session and clears transportLostAt if messages were recorded after transport loss', async () => {
-    const lostTime = new Date(now.getTime() - VOICE_ABANDONMENT_WINDOW_MS - 5000);
+    const lostTime = new Date(
+      now.getTime() - VOICE_ABANDONMENT_WINDOW_MS - 5000,
+    );
     const spokenTime = new Date(lostTime.getTime() + 2000); // 2 seconds after transport loss
 
     sessionFindManyMock.mockResolvedValue([
@@ -243,7 +257,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
         mode: 'VOICE',
         transportLostAt: lostTime,
         state: null,
-        messages: [{ role: 'USER', content: 'Still here!', createdAt: spokenTime }],
+        messages: [
+          { role: 'USER', content: 'Still here!', createdAt: spokenTime },
+        ],
       },
     ]);
 
@@ -257,7 +273,9 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
   });
 
   it('transitions state machine with ABANDON event when session.state is present', async () => {
-    const lostTime = new Date(now.getTime() - VOICE_ABANDONMENT_WINDOW_MS - 1000);
+    const lostTime = new Date(
+      now.getTime() - VOICE_ABANDONMENT_WINDOW_MS - 1000,
+    );
     sessionFindManyMock.mockResolvedValue([
       {
         id: 'sess-state-abandon',
@@ -266,7 +284,16 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
         mode: 'VOICE',
         transportLostAt: lostTime,
         state: {
-          config: { topic: 'system-design', style: 'tough', length: 'standard', turnCap: 5, probeBudget: 2, practice: false, baseline: false, difficulty: 3 },
+          config: {
+            topic: 'system-design',
+            style: 'tough',
+            length: 'standard',
+            turnCap: 5,
+            probeBudget: 2,
+            practice: false,
+            baseline: false,
+            difficulty: 3,
+          },
           phase: 'ASKING',
           turnCount: 1,
           probesCount: 0,
@@ -293,6 +320,46 @@ describe('sweepAbandonedSessions (Tier-1)', () => {
           completionReason: 'ABANDONED',
         }),
       }),
+    });
+  });
+
+  it('marks abandoned LESSON session as ABANDONED without calling enqueueReportJob or parsing interview state', async () => {
+    const longAnswer =
+      'This is a comprehensive response that has well over fifty characters to count as substantive reasoning.';
+    const idleTime = new Date(
+      now.getTime() - TEXT_ABANDONMENT_WINDOW_MS - 5000,
+    );
+
+    sessionFindManyMock.mockResolvedValue([
+      {
+        id: 'sess-lesson-1',
+        userId: 'user-3',
+        type: 'LESSON',
+        status: 'ACTIVE',
+        mode: 'TEXT',
+        transportLostAt: null,
+        state: { phase: 'EXPLAINING', turnCount: 7 },
+        messages: [
+          { role: 'USER', content: longAnswer, createdAt: idleTime },
+          { role: 'USER', content: longAnswer, createdAt: idleTime },
+          { role: 'USER', content: longAnswer, createdAt: idleTime },
+        ],
+      },
+    ]);
+
+    const result = await sweepAbandonedSessions();
+
+    expect(result.sweptCount).toBe(1);
+    expect(result.evaluatedCount).toBe(0);
+    expect(result.errors).toEqual([]);
+    expect(enqueueReportJobMock).not.toHaveBeenCalled();
+    expect(sessionUpdateMock).toHaveBeenCalledWith({
+      where: { id: 'sess-lesson-1' },
+      data: {
+        status: 'ABANDONED',
+        endedAt: now,
+        resumable: false,
+      },
     });
   });
 });

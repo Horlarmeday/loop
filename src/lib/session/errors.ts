@@ -5,7 +5,8 @@ export type SessionErrorCode =
   | 'NOT_RESUMABLE'
   | 'INVALID_MODE'
   | 'EMPTY_CONTENT'
-  | 'UNKNOWN_TOPIC';
+  | 'UNKNOWN_TOPIC'
+  | 'UNKNOWN_CONCEPT';
 
 /**
  * Service-layer failures carry a code so route handlers map status from the

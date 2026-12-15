@@ -326,7 +326,7 @@ export async function advanceInterviewSession(opts: {
     },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -714,7 +714,7 @@ export async function endInterviewSession(opts: {
     include: { messages: { orderBy: { createdAt: 'asc' } } },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -818,7 +818,7 @@ export async function recordCandidateAnswer(opts: {
     where: { id: opts.sessionId },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -870,7 +870,7 @@ export async function getSessionWithConfig(sessionId: string, userId: string) {
     },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError('NOT_FOUND', `Session '${sessionId}' not found`);
   }
 
@@ -923,7 +923,7 @@ export async function recordSpokenTurn(
     },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -1068,7 +1068,7 @@ export async function ensureVoiceSession(opts: {
     where: { id: opts.sessionId },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -1106,7 +1106,7 @@ export async function recordTransportLoss(opts: {
     where: { id: opts.sessionId },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -1185,7 +1185,7 @@ export async function resumeInterviewSession(opts: {
     },
   });
 
-  if (!session) {
+  if (!session || session.type === 'LESSON') {
     throw new SessionError(
       'NOT_FOUND',
       `Session '${opts.sessionId}' not found`,
@@ -1259,4 +1259,3 @@ export async function resumeInterviewSession(opts: {
     })),
   };
 }
-
