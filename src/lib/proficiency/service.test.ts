@@ -3,15 +3,25 @@ import type { ReportData } from '@/lib/evaluator/types';
 import type { DbClient } from './service';
 
 const userConceptProficiencyFindManyMock = vi.fn();
+const userConceptProficiencyFindUniqueMock = vi.fn();
 const userConceptProficiencyUpsertMock = vi.fn();
+const proficiencyEventCreateManyMock = vi.fn();
+const proficiencyEventCreateMock = vi.fn();
+const transactionMock = vi.fn();
 const getConceptsByTopicMock = vi.fn();
 
 vi.mock('@/lib/db', () => ({
   prisma: {
     userConceptProficiency: {
       findMany: userConceptProficiencyFindManyMock,
+      findUnique: userConceptProficiencyFindUniqueMock,
       upsert: userConceptProficiencyUpsertMock,
     },
+    proficiencyEvent: {
+      createMany: proficiencyEventCreateManyMock,
+      create: proficiencyEventCreateMock,
+    },
+    $transaction: transactionMock,
   },
 }));
 
@@ -25,6 +35,7 @@ const {
   getDerivedDifficultyForTopic,
   buildProficiencyUpserts,
   applyReportToProficiencies,
+  buildTutorProficiencyUpsert,
 } = await import('./service');
 
 describe('Proficiency Service (Tier-1)', () => {
@@ -221,6 +232,9 @@ describe('Proficiency Service (Tier-1)', () => {
           findMany: userConceptProficiencyFindManyMock,
           upsert: userConceptProficiencyUpsertMock,
         },
+        proficiencyEvent: {
+          createMany: proficiencyEventCreateManyMock,
+        },
       };
 
       const results = await applyReportToProficiencies(
@@ -228,6 +242,7 @@ describe('Proficiency Service (Tier-1)', () => {
         {
           userId: 'user-1',
           report,
+          sessionId: 'sess-1',
         },
       );
 
@@ -280,6 +295,126 @@ describe('Proficiency Service (Tier-1)', () => {
       });
 
       expect(results).toHaveLength(2);
+      expect(proficiencyEventCreateManyMock).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            userId: 'user-1',
+            conceptId: 'cache-invalidation',
+            sessionId: 'sess-1',
+            source: 'INTERVIEW_REPORT',
+            scoreBefore: 50,
+            scoreAfter: 60,
+            delta: 10,
+            practice: false,
+            partial: false,
+            baseline: false,
+            approved: true,
+            evidence: {
+              kind: 'interview_report',
+              items: [
+                { kind: 'strength', note: 'Clear write-through explanation' },
+              ],
+            },
+          }),
+          expect.objectContaining({
+            userId: 'user-1',
+            conceptId: 'db-indexing',
+            sessionId: 'sess-1',
+            source: 'INTERVIEW_REPORT',
+            scoreBefore: null,
+            scoreAfter: 40,
+            delta: -10,
+            practice: false,
+            partial: false,
+            baseline: false,
+            approved: true,
+            evidence: {
+              kind: 'interview_report',
+              items: [
+                {
+                  kind: 'gap',
+                  severity: 'high',
+                  note: 'Did not address write overhead',
+                },
+              ],
+            },
+          }),
+        ]),
+      });
+    });
+
+    it('wraps upserts and ProficiencyEvent creation in $transaction when given root client', async () => {
+      const report: ReportData = {
+        overall: 7,
+        dimensions: {
+          correctness: 7,
+          depth: 7,
+          tradeoffs: 7,
+          communication: 7,
+        },
+        strengths: [{ conceptId: 'c1', note: 'Good' }],
+        gaps: [{ conceptId: 'c1', severity: 'low', note: 'Minor edge case' }],
+        modelAnswer: 'ans',
+      };
+
+      userConceptProficiencyFindManyMock.mockResolvedValue([]);
+      userConceptProficiencyUpsertMock.mockReturnValue(
+        Promise.resolve({
+          id: 'u1',
+          conceptId: 'c1',
+          score: 57,
+          assessed: true,
+        }),
+      );
+      proficiencyEventCreateManyMock.mockReturnValue(
+        Promise.resolve({ count: 1 }),
+      );
+      transactionMock.mockImplementation(async (ops: Promise<unknown>[]) =>
+        Promise.all(ops),
+      );
+
+      const results = await applyReportToProficiencies(
+        {
+          userConceptProficiency: {
+            findMany: userConceptProficiencyFindManyMock,
+            upsert: userConceptProficiencyUpsertMock,
+          },
+          proficiencyEvent: {
+            createMany: proficiencyEventCreateManyMock,
+          },
+          $transaction: transactionMock,
+        } as unknown as DbClient,
+        {
+          userId: 'user-1',
+          report,
+          sessionId: 'sess-tx',
+          practice: true,
+          partial: true,
+        },
+      );
+
+      expect(transactionMock).toHaveBeenCalledTimes(1);
+      expect(results).toHaveLength(1);
+      expect(proficiencyEventCreateManyMock).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            conceptId: 'c1',
+            sessionId: 'sess-tx',
+            scoreBefore: null,
+            scoreAfter: 57,
+            delta: 7,
+            practice: true,
+            partial: true,
+            evidence: {
+              kind: 'interview_report',
+              items: [
+                { kind: 'strength', note: 'Good' },
+                { kind: 'gap', severity: 'low', note: 'Minor edge case' },
+              ],
+            },
+          }),
+        ],
+      });
     });
   });
 
@@ -328,11 +463,15 @@ describe('Proficiency Service (Tier-1)', () => {
 
       userConceptProficiencyFindManyMock.mockResolvedValue([]);
       userConceptProficiencyUpsertMock.mockReturnValue({ id: 'promise-1' });
+      proficiencyEventCreateManyMock.mockReturnValue({ count: 1 });
 
       const mockTx = {
         userConceptProficiency: {
           findMany: userConceptProficiencyFindManyMock,
           upsert: userConceptProficiencyUpsertMock,
+        },
+        proficiencyEvent: {
+          createMany: proficiencyEventCreateManyMock,
         },
       };
 
@@ -341,12 +480,13 @@ describe('Proficiency Service (Tier-1)', () => {
         report,
       });
 
-      expect(ops).toHaveLength(1);
+      expect(ops).toHaveLength(2);
       expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { userId_conceptId: { userId: 'user-1', conceptId: 'c1' } },
         }),
       );
+      expect(proficiencyEventCreateManyMock).toHaveBeenCalledTimes(1);
     });
 
     it('seeds neutral baseline concepts with assessed: true and score: 50.0', async () => {
@@ -374,6 +514,9 @@ describe('Proficiency Service (Tier-1)', () => {
           findMany: userConceptProficiencyFindManyMock,
           upsert: userConceptProficiencyUpsertMock,
         },
+        proficiencyEvent: {
+          createMany: proficiencyEventCreateManyMock,
+        },
       };
 
       const ops = await buildProficiencyUpserts(mockTx as unknown as DbClient, {
@@ -382,7 +525,29 @@ describe('Proficiency Service (Tier-1)', () => {
         baselineConceptIds: ['c1', 'c2'],
       });
 
-      expect(ops).toHaveLength(2);
+      expect(ops).toHaveLength(3);
+      expect(proficiencyEventCreateManyMock).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            conceptId: 'c1',
+            scoreBefore: null,
+            scoreAfter: 60,
+            delta: 10,
+            baseline: true,
+          }),
+          expect.objectContaining({
+            conceptId: 'c2',
+            scoreBefore: null,
+            scoreAfter: 50,
+            delta: 0,
+            baseline: true,
+            evidence: {
+              kind: 'interview_report',
+              items: [{ kind: 'baseline_neutral' }],
+            },
+          }),
+        ]),
+      });
 
       // c1: strength raises from baseline 50 -> 60
       expect(userConceptProficiencyUpsertMock).toHaveBeenCalledWith(
@@ -504,6 +669,124 @@ describe('Proficiency Service (Tier-1)', () => {
       );
 
       expect(result).toEqual({ systemDifficulty: 5 });
+    });
+  });
+
+  describe('buildTutorProficiencyUpsert', () => {
+    it('builds atomic upsert and ProficiencyEvent for unassessed tutor quiz outcome', async () => {
+      userConceptProficiencyFindUniqueMock.mockResolvedValue(null);
+      userConceptProficiencyUpsertMock.mockReturnValue({ id: 'upsert-op' });
+      proficiencyEventCreateMock.mockReturnValue({ id: 'event-op' });
+
+      const mockTx = {
+        userConceptProficiency: {
+          findUnique: userConceptProficiencyFindUniqueMock,
+          upsert: userConceptProficiencyUpsertMock,
+        },
+        proficiencyEvent: {
+          create: proficiencyEventCreateMock,
+        },
+      };
+
+      const res = await buildTutorProficiencyUpsert(
+        mockTx as unknown as DbClient,
+        {
+          userId: 'user-1',
+          conceptId: 'cache-invalidation',
+          sessionId: 'lesson-1',
+          summary: 'Nailed TTL tradeoff',
+          outcome: {
+            kind: 'quiz',
+            correct: true,
+            firstTry: true,
+            isApproved: true,
+          },
+        },
+      );
+
+      expect(res.before).toEqual({ assessed: false, score: null });
+      expect(res.after).toEqual({ assessed: true, score: 52.5 });
+      expect(res.delta).toBe(2.5);
+      expect(res.operations).toHaveLength(2);
+      expect(proficiencyEventCreateMock).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          conceptId: 'cache-invalidation',
+          sessionId: 'lesson-1',
+          source: 'TUTOR_QUIZ',
+          scoreBefore: null,
+          scoreAfter: 52.5,
+          delta: 2.5,
+          practice: false,
+          partial: false,
+          baseline: false,
+          approved: true,
+          evidence: {
+            kind: 'tutor_quiz',
+            correct: true,
+            firstTry: true,
+            summary: 'Nailed TTL tradeoff',
+          },
+        }),
+      });
+    });
+
+    it('builds ProficiencyEvent for assessed tutor articulation with half-weight unapproved question', async () => {
+      userConceptProficiencyFindUniqueMock.mockResolvedValue({
+        userId: 'user-1',
+        conceptId: 'cache-invalidation',
+        score: 60,
+        assessed: true,
+        reps: 0,
+        easeFactor: 2.5,
+        intervalDays: 0,
+        nextReviewAt: new Date(),
+      });
+      userConceptProficiencyUpsertMock.mockReturnValue({ id: 'upsert-op' });
+      proficiencyEventCreateMock.mockReturnValue({ id: 'event-op' });
+
+      const mockTx = {
+        userConceptProficiency: {
+          findUnique: userConceptProficiencyFindUniqueMock,
+          upsert: userConceptProficiencyUpsertMock,
+        },
+        proficiencyEvent: {
+          create: proficiencyEventCreateMock,
+        },
+      };
+
+      const res = await buildTutorProficiencyUpsert(
+        mockTx as unknown as DbClient,
+        {
+          userId: 'user-1',
+          conceptId: 'cache-invalidation',
+          sessionId: 'lesson-2',
+          summary: 'Concise articulation',
+          outcome: {
+            kind: 'articulation',
+            verdict: 'STRONG',
+            isApproved: false,
+          },
+        },
+      );
+
+      expect(res.before).toEqual({ assessed: true, score: 60 });
+      expect(res.after).toEqual({ assessed: true, score: 61 });
+      expect(res.delta).toBe(1);
+      expect(proficiencyEventCreateMock).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          source: 'TUTOR_ARTICULATION',
+          scoreBefore: 60,
+          scoreAfter: 61,
+          delta: 1,
+          approved: false,
+          evidence: {
+            kind: 'tutor_articulation',
+            verdict: 'STRONG',
+            summary: 'Concise articulation',
+          },
+        }),
+      });
     });
   });
 });

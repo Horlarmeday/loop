@@ -43,6 +43,7 @@ model User {
   proficiencies UserConceptProficiency[]
   questionExposures UserQuestionExposure[]
   realInterviewOutcomes RealInterviewOutcome[]
+  proficiencyEvents ProficiencyEvent[]
 }
 
 model Session {
@@ -68,6 +69,7 @@ model Session {
   messages  Message[]
   report    Report?
   reportJob ReportJob?
+  proficiencyEvents ProficiencyEvent[]
 
   @@index([userId, startedAt])
   @@index([userId, baseline])
@@ -116,6 +118,7 @@ model Concept {
   messages   Message[]
   proficiencies UserConceptProficiency[]
   questions     Question[]
+  proficiencyEvents ProficiencyEvent[]
 
   @@index([topicId])
 }
@@ -185,6 +188,38 @@ model UserConceptProficiency {
   @@unique([userId, conceptId])
   @@index([userId, assessed])
   @@index([conceptId])
+}
+
+enum ProficiencyEventSource {
+  INTERVIEW_REPORT
+  TUTOR_QUIZ
+  TUTOR_ARTICULATION
+}
+
+// ! Append-only retention (Issue #37 / ADR-0008): no TTL/pruning in Phase 1.
+// ! Evidence notes are capped at 500 chars; indexes bound per-concept/topic scans.
+model ProficiencyEvent {
+  id          String                 @id @default(cuid())
+  userId      String
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conceptId   String
+  concept     Concept                @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  sessionId   String?
+  session     Session?               @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  source      ProficiencyEventSource
+  scoreBefore Float?
+  scoreAfter  Float
+  delta       Float
+  practice    Boolean                @default(false)
+  partial     Boolean                @default(false)
+  baseline    Boolean                @default(false)
+  approved    Boolean                @default(true)
+  evidence    Json
+  createdAt   DateTime               @default(now())
+
+  @@index([userId, conceptId, createdAt])
+  @@index([userId, createdAt])
+  @@index([sessionId])
 }
 
 enum QuestionKind {

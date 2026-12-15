@@ -1,7 +1,12 @@
 import { getConceptsByTopic } from '@/lib/curriculum';
 import { prisma } from '@/lib/db';
 import type { ReportData } from '@/lib/evaluator/types';
-import type { Prisma, UserConceptProficiency } from '@prisma/client';
+import type {
+  Prisma,
+  ProficiencyEvent,
+  UserConceptProficiency,
+} from '@prisma/client';
+import { buildInterviewConceptEvidence, buildTutorEvidence } from './history';
 import {
   applyArticulationOutcome,
   applyQuizOutcome,
@@ -86,24 +91,27 @@ export async function getDerivedDifficultyForTopic(
   return { systemDifficulty };
 }
 
-/**
- * Builds Prisma upsert operations for an interview report's strengths and gaps.
- * Can be passed to `prisma.$transaction([ ... ])` or executed with `Promise.all`.
- *
- * Rules:
- * - Loads existing proficiency state for all touched concepts.
- * - Computes new scores via pure `applyReportOutcome` (sequential, strengths then gaps).
- * - Transitions touched concepts to assessed: true.
- */
-export async function buildProficiencyUpserts(
+export interface BuildProficiencyUpsertsOptions {
+  userId: string;
+  report: ReportData;
+  isApproved?: boolean;
+  baselineConceptIds?: string[];
+  sessionId?: string;
+  practice?: boolean;
+  partial?: boolean;
+  baseline?: boolean;
+  occurredAt?: Date;
+}
+
+interface ProficiencyWritePlan {
+  upserts: Prisma.PrismaPromise<UserConceptProficiency>[];
+  eventOperation: Prisma.PrismaPromise<Prisma.BatchPayload> | null;
+}
+
+async function buildProficiencyWritePlan(
   db: DbClient,
-  opts: {
-    userId: string;
-    report: ReportData;
-    isApproved?: boolean;
-    baselineConceptIds?: string[];
-  },
-): Promise<Prisma.PrismaPromise<UserConceptProficiency>[]> {
+  opts: BuildProficiencyUpsertsOptions,
+): Promise<ProficiencyWritePlan> {
   const { userId, report, isApproved = true, baselineConceptIds = [] } = opts;
 
   // Extract all unique concept IDs touched by the report or baseline session
@@ -116,7 +124,7 @@ export async function buildProficiencyUpserts(
   );
 
   if (touchedConceptIds.length === 0) {
-    return [];
+    return { upserts: [], eventOperation: null };
   }
 
   // Fetch current database proficiencies for the touched concepts
@@ -163,50 +171,131 @@ export async function buildProficiencyUpserts(
     }
   }
 
-  return Array.from(updatedMap.entries()).map(([conceptId, state]) =>
-    db.userConceptProficiency.upsert({
-      where: {
-        userId_conceptId: {
+  const reportTouchedConcepts = new Set([
+    ...report.strengths.map((s) => s.conceptId),
+    ...report.gaps.map((g) => g.conceptId),
+  ]);
+  const baselineSet = new Set(baselineConceptIds);
+  const isBaseline = opts.baseline ?? baselineConceptIds.length > 0;
+  const isPractice = opts.practice ?? false;
+  const isPartial = opts.partial ?? false;
+  const occurredAt = opts.occurredAt ?? new Date();
+
+  const upserts: Prisma.PrismaPromise<UserConceptProficiency>[] = [];
+  const eventPayloads: Prisma.ProficiencyEventCreateManyInput[] = [];
+
+  for (const [conceptId, state] of updatedMap.entries()) {
+    upserts.push(
+      db.userConceptProficiency.upsert({
+        where: {
+          userId_conceptId: {
+            userId,
+            conceptId,
+          },
+        },
+        create: {
           userId,
           conceptId,
+          score: state.score,
+          assessed: true,
+          reps: state.reps ?? 0,
+          easeFactor: state.easeFactor ?? 2.5,
+          intervalDays: state.intervalDays ?? 0,
+          nextReviewAt: state.nextReviewAt ?? new Date(),
         },
-      },
-      create: {
-        userId,
-        conceptId,
-        score: state.score,
-        assessed: true,
-        reps: state.reps ?? 0,
-        easeFactor: state.easeFactor ?? 2.5,
-        intervalDays: state.intervalDays ?? 0,
-        nextReviewAt: state.nextReviewAt ?? new Date(),
-      },
-      update: {
-        score: state.score,
-        assessed: true,
-      },
-    }),
-  );
+        update: {
+          score: state.score,
+          assessed: true,
+        },
+      }),
+    );
+
+    const existing = existingMap.get(conceptId);
+    const scoreBefore = existing?.assessed ? existing.score : null;
+    const isBaselineNeutral =
+      !reportTouchedConcepts.has(conceptId) && baselineSet.has(conceptId);
+    const evidence = buildInterviewConceptEvidence({
+      conceptId,
+      report,
+      isBaselineNeutral,
+    });
+
+    eventPayloads.push({
+      userId,
+      conceptId,
+      sessionId: opts.sessionId ?? null,
+      source: 'INTERVIEW_REPORT',
+      scoreBefore,
+      scoreAfter: state.score,
+      delta: state.delta,
+      practice: isPractice,
+      partial: isPartial,
+      baseline: isBaseline,
+      approved: isApproved,
+      evidence: evidence as unknown as Prisma.InputJsonValue,
+      createdAt: occurredAt,
+    });
+  }
+
+  const eventOperation =
+    eventPayloads.length > 0
+      ? db.proficiencyEvent.createMany({ data: eventPayloads })
+      : null;
+
+  return { upserts, eventOperation };
 }
 
 /**
- * Writes an interview report's strengths and gaps into UserConceptProficiency rows.
- * Uses `buildProficiencyUpserts` and executes operations.
+ * Builds Prisma upsert operations and matching append-only ProficiencyEvent writes
+ * for an interview report's strengths and gaps.
+ * Can be passed to `prisma.$transaction([ ... ])` so current scores and history
+ * always commit atomically.
+ *
+ * Rules:
+ * - Loads existing proficiency state for all touched concepts.
+ * - Computes new scores via pure `applyReportOutcome` (sequential, strengths then gaps).
+ * - Transitions touched concepts to assessed: true.
+ * - Emits one ProficiencyEvent per touched concept with before/after scores and flags.
+ */
+export async function buildProficiencyUpserts(
+  db: DbClient,
+  opts: BuildProficiencyUpsertsOptions,
+): Promise<Prisma.PrismaPromise<unknown>[]> {
+  const plan = await buildProficiencyWritePlan(db, opts);
+  if (plan.upserts.length === 0) {
+    return [];
+  }
+  return [
+    ...plan.upserts,
+    ...(plan.eventOperation ? [plan.eventOperation] : []),
+  ];
+}
+
+/**
+ * Writes an interview report's strengths, gaps, and append-only ProficiencyEvent rows
+ * atomically into Postgres. Uses `$transaction` when called with the root Prisma client,
+ * or `Promise.all` when already inside a caller-owned transaction client.
  */
 export async function applyReportToProficiencies(
   db: DbClient,
-  opts: {
-    userId: string;
-    report: ReportData;
-    isApproved?: boolean;
-    baselineConceptIds?: string[];
-  },
+  opts: BuildProficiencyUpsertsOptions,
 ): Promise<UserConceptProficiency[]> {
-  const operations = await buildProficiencyUpserts(db, opts);
-  if (operations.length === 0) {
+  const plan = await buildProficiencyWritePlan(db, opts);
+  if (plan.upserts.length === 0) {
     return [];
   }
-  return Promise.all(operations);
+  const allOps: Prisma.PrismaPromise<unknown>[] = [
+    ...plan.upserts,
+    ...(plan.eventOperation ? [plan.eventOperation] : []),
+  ];
+
+  if ('$transaction' in db && typeof db.$transaction === 'function') {
+    const results = await db.$transaction(allOps);
+    return results.slice(0, plan.upserts.length) as UserConceptProficiency[];
+  }
+
+  const results = await Promise.all(allOps);
+  return results.slice(0, plan.upserts.length) as UserConceptProficiency[];
 }
 
 export type TutorProficiencyOutcomeInput =
@@ -234,9 +323,19 @@ export async function buildTutorProficiencyUpsert(
     userId: string;
     conceptId: string;
     outcome: TutorProficiencyOutcomeInput;
+    sessionId?: string;
+    practice?: boolean;
+    partial?: boolean;
+    summary?: string;
+    occurredAt?: Date;
   },
 ): Promise<{
   operation: Prisma.PrismaPromise<UserConceptProficiency>;
+  eventOperation: Prisma.PrismaPromise<ProficiencyEvent>;
+  operations: [
+    Prisma.PrismaPromise<UserConceptProficiency>,
+    Prisma.PrismaPromise<ProficiencyEvent>,
+  ];
   before: { assessed: boolean; score: number | null };
   after: { assessed: boolean; score: number };
   delta: number;
@@ -297,11 +396,38 @@ export async function buildTutorProficiencyUpsert(
     },
   });
 
+  const scoreBefore = existing?.assessed ? existing.score : null;
+  const evidence = buildTutorEvidence({
+    outcome: opts.outcome,
+    summary: opts.summary,
+  });
+
+  const eventOperation = db.proficiencyEvent.create({
+    data: {
+      userId: opts.userId,
+      conceptId: opts.conceptId,
+      sessionId: opts.sessionId ?? null,
+      source:
+        opts.outcome.kind === 'quiz' ? 'TUTOR_QUIZ' : 'TUTOR_ARTICULATION',
+      scoreBefore,
+      scoreAfter: updated.score,
+      delta: updated.delta,
+      practice: opts.practice ?? false,
+      partial: opts.partial ?? false,
+      baseline: false,
+      approved: opts.outcome.isApproved ?? true,
+      evidence: evidence as unknown as Prisma.InputJsonValue,
+      createdAt: opts.occurredAt ?? new Date(),
+    },
+  });
+
   return {
     operation,
+    eventOperation,
+    operations: [operation, eventOperation],
     before: {
       assessed: existing?.assessed ?? false,
-      score: existing?.assessed ? existing.score : null,
+      score: scoreBefore,
     },
     after: {
       assessed: true,

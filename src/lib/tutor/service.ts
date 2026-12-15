@@ -1,4 +1,4 @@
-import type { Concept } from '@prisma/client';
+import type { Concept, Prisma } from '@prisma/client';
 import {
   getConcept,
   getConceptsByTopic,
@@ -604,6 +604,9 @@ export async function advanceLessonSession(opts: {
       ? await buildTutorProficiencyUpsert(prisma, {
           userId: opts.userId,
           conceptId: proficiencyAction.conceptId,
+          sessionId: session.id,
+          practice: Boolean(session.practice),
+          summary: gradePayload.result.summary,
           outcome:
             proficiencyAction.outcome.kind === 'quiz'
               ? {
@@ -678,6 +681,18 @@ export async function advanceLessonSession(opts: {
     const activeConceptAfter =
       nextState.path[nextState.conceptIndex] ?? currentConcept;
 
+    const tailOps: Prisma.PrismaPromise<unknown>[] = [
+      ...(proficiencyUpsert ? proficiencyUpsert.operations : []),
+      ...(nextQuestion
+        ? [
+            recordQuestionExposure({
+              userId: opts.userId,
+              questionId: nextQuestion.id,
+            }),
+          ]
+        : []),
+    ];
+
     const [userMessage, tutorMessage, updatedSession] =
       await prisma.$transaction([
         prisma.message.create({
@@ -716,15 +731,7 @@ export async function advanceLessonSession(opts: {
               : {}),
           },
         }),
-        ...(proficiencyUpsert ? [proficiencyUpsert.operation] : []),
-        ...(nextQuestion
-          ? [
-              recordQuestionExposure({
-                userId: opts.userId,
-                questionId: nextQuestion.id,
-              }),
-            ]
-          : []),
+        ...tailOps,
       ]);
 
     return {

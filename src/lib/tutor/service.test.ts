@@ -9,6 +9,7 @@ const conceptFindManyMock = vi.fn();
 const userConceptProficiencyFindManyMock = vi.fn();
 const userConceptProficiencyFindUniqueMock = vi.fn();
 const userConceptProficiencyUpsertMock = vi.fn();
+const proficiencyEventCreateMock = vi.fn();
 const transactionMock = vi.fn();
 
 vi.mock('@/lib/db', () => ({
@@ -29,6 +30,9 @@ vi.mock('@/lib/db', () => ({
       findMany: userConceptProficiencyFindManyMock,
       findUnique: userConceptProficiencyFindUniqueMock,
       upsert: userConceptProficiencyUpsertMock,
+    },
+    proficiencyEvent: {
+      create: proficiencyEventCreateMock,
     },
     $transaction: transactionMock,
   },
@@ -131,6 +135,9 @@ beforeEach(() => {
   );
   userConceptProficiencyUpsertMock.mockImplementation((args) =>
     Promise.resolve({ id: 'prof-1', ...args.create }),
+  );
+  proficiencyEventCreateMock.mockImplementation((args) =>
+    Promise.resolve({ id: 'ev-1', ...args.data }),
   );
   sessionUpdateMock.mockImplementation((args) =>
     Promise.resolve({
@@ -394,6 +401,26 @@ describe('Tutor service (Tier-1)', () => {
         update: { score: 61, assessed: true },
       }),
     );
+    expect(proficiencyEventCreateMock).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 'user-1',
+        conceptId: 'cache-invalidation',
+        sessionId: 'lesson-stream',
+        source: 'TUTOR_ARTICULATION',
+        scoreBefore: 60,
+        scoreAfter: 61,
+        delta: 1,
+        practice: false,
+        partial: false,
+        baseline: false,
+        approved: false,
+        evidence: {
+          kind: 'tutor_articulation',
+          verdict: 'STRONG',
+          summary: 'Crisp explanation.',
+        },
+      }),
+    });
 
     // Combined grader + streamed tutor usage billed atomically
     expect(sessionUpdateMock).toHaveBeenCalledWith(
