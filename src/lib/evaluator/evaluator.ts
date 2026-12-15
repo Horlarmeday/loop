@@ -240,6 +240,10 @@ export async function evaluateSession(
     report,
     isApproved,
     baselineConceptIds,
+    sessionId: session.id,
+    practice: Boolean(session.practice),
+    partial: isPartial,
+    baseline: isBaseline,
   });
 
   try {

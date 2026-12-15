@@ -9,6 +9,7 @@ const reportCreateMock = vi.fn();
 const reportJobUpsertMock = vi.fn();
 const userConceptProficiencyFindManyMock = vi.fn();
 const userConceptProficiencyUpsertMock = vi.fn();
+const proficiencyEventCreateManyMock = vi.fn();
 const questionFindManyMock = vi.fn();
 const transactionMock = vi.fn();
 const getConceptsByTopicMock = vi.fn();
@@ -29,6 +30,9 @@ vi.mock('@/lib/db', () => ({
     userConceptProficiency: {
       findMany: userConceptProficiencyFindManyMock,
       upsert: userConceptProficiencyUpsertMock,
+    },
+    proficiencyEvent: {
+      createMany: proficiencyEventCreateManyMock,
     },
     question: {
       findMany: questionFindManyMock,
@@ -149,6 +153,7 @@ describe('Evaluator Service (Tier-1)', () => {
         ...(create as object),
       }),
     );
+    proficiencyEventCreateManyMock.mockResolvedValue({ count: 0 });
     sessionUpdateMock.mockResolvedValue({ id: 'sess-123' });
   });
 
@@ -229,6 +234,56 @@ describe('Evaluator Service (Tier-1)', () => {
         }),
       }),
     );
+
+    expect(proficiencyEventCreateManyMock).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          userId: 'user-456',
+          conceptId: 'cache-invalidation',
+          sessionId: 'sess-123',
+          source: 'INTERVIEW_REPORT',
+          scoreBefore: null,
+          scoreAfter: 60,
+          delta: 10,
+          practice: false,
+          partial: false,
+          baseline: false,
+          approved: true,
+          evidence: {
+            kind: 'interview_report',
+            items: [
+              {
+                kind: 'strength',
+                note: 'Accurately articulated write-through cache',
+              },
+            ],
+          },
+        }),
+        expect.objectContaining({
+          userId: 'user-456',
+          conceptId: 'db-indexing',
+          sessionId: 'sess-123',
+          source: 'INTERVIEW_REPORT',
+          scoreBefore: null,
+          scoreAfter: 45,
+          delta: -5,
+          practice: false,
+          partial: false,
+          baseline: false,
+          approved: true,
+          evidence: {
+            kind: 'interview_report',
+            items: [
+              {
+                kind: 'gap',
+                severity: 'medium',
+                note: 'Did not address write degradation',
+              },
+            ],
+          },
+        }),
+      ]),
+    });
   });
 
   it('recovers on turn 2 when turn 1 produces invalid schema', async () => {
@@ -790,6 +845,54 @@ describe('Evaluator Service (Tier-1)', () => {
           },
         }),
       );
+
+      // Baseline ProficiencyEvents record baseline: true and neutral evidence for c-fe-1
+      expect(proficiencyEventCreateManyMock).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            conceptId: 'c-sys-1',
+            sessionId: 'sess-123',
+            baseline: true,
+            scoreBefore: null,
+            scoreAfter: 60,
+            delta: 10,
+          }),
+          expect.objectContaining({
+            conceptId: 'c-fe-1',
+            sessionId: 'sess-123',
+            baseline: true,
+            scoreBefore: null,
+            scoreAfter: 50,
+            delta: 0,
+            evidence: {
+              kind: 'interview_report',
+              items: [{ kind: 'baseline_neutral' }],
+            },
+          }),
+        ]),
+      });
+    });
+
+    it('marks ProficiencyEvents with practice: true and partial: true when session is practice or partial', async () => {
+      sessionFindUniqueMock.mockResolvedValueOnce({
+        ...mockSession,
+        status: 'ABANDONED',
+        practice: true,
+      });
+
+      const model = createMockModel([{ text: validReportJson }]);
+      await evaluateSession({ sessionId: 'sess-123', modelOverride: model });
+
+      expect(proficiencyEventCreateManyMock).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            sessionId: 'sess-123',
+            practice: true,
+            partial: true,
+            baseline: false,
+          }),
+        ]),
+      });
     });
 
     it('throws SessionConfigError when baseline session lacks activeTopics', async () => {
