@@ -138,6 +138,30 @@ describe('createGeminiCliModel (Tier-1 contract tests)', () => {
     });
   });
 
+  it('surfaces GOOGLE_CLOUD_PROJECT requirement instead of misreporting auth failure', async () => {
+    spawnMock.mockImplementationOnce(() =>
+      makeFakeChild((child) => {
+        child.stderr.write(
+          'Loaded cached credentials.\nError: This account requires setting the GOOGLE_CLOUD_PROJECT env var. See https://goo.gle/gemini-cli-auth-docs#workspace-gca',
+        );
+        child.emit('close', 1);
+      }),
+    );
+
+    const model = createGeminiCliModel('default');
+    await expect(
+      model.generate({
+        system: 'Sys',
+        messages: [{ role: 'user', content: 'Hi' }],
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(ModelUnavailableError);
+      expect((err as Error).message).toContain('GOOGLE_CLOUD_PROJECT');
+      expect((err as Error).message).not.toContain('not authenticated');
+      return true;
+    });
+  });
+
   it('maps 429 RESOURCE_EXHAUSTED to ModelUnavailableError with quotaExhausted and retryAfterSeconds', async () => {
     spawnMock.mockImplementationOnce(() =>
       makeFakeChild((child) => {

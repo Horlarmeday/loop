@@ -50,6 +50,12 @@ describe('calculateCostUsd', () => {
         { tokensIn: 100_000, tokensOut: 10_000 },
       ),
     ).toBe(0);
+    expect(
+      calculateCostUsd(
+        { provider: 'agy-cli', model: 'gemini-4-carbon-low' },
+        { tokensIn: 100_000, tokensOut: 10_000 },
+      ),
+    ).toBe(0);
   });
 });
 
