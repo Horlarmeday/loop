@@ -17,6 +17,16 @@ function buildUnavailableError(
   const detail = combinedOutput.trim() || `exit code ${exitCode ?? 'unknown'}`;
   const lower = detail.toLowerCase();
 
+  if (lower.includes('google_cloud_project')) {
+    return new ModelUnavailableError(
+      `${PROVIDER}/${model} requires GOOGLE_CLOUD_PROJECT to be set in your environment.`,
+      {
+        provider: PROVIDER,
+        model,
+      },
+    );
+  }
+
   const isAuthError =
     lower.includes('please set an auth method') ||
     lower.includes('not authenticated') ||

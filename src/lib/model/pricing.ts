@@ -40,7 +40,11 @@ export class UnknownModelPriceError extends Error {
   }
 }
 
-export const SUBSCRIPTION_CLI_PROVIDERS = new Set(['claude-cli', 'gemini-cli']);
+export const SUBSCRIPTION_CLI_PROVIDERS = new Set([
+  'agy-cli',
+  'claude-cli',
+  'gemini-cli',
+]);
 
 export function getModelPrice(provider: string, model: string): ModelPrice {
   if (SUBSCRIPTION_CLI_PROVIDERS.has(provider)) {
