@@ -18,6 +18,10 @@ export const modelPrices: Record<string, ModelPrice> = {
     inputPerMillionUsd: 0.15,
     outputPerMillionUsd: 0.6,
   },
+  'anthropic/claude-sonnet-5': {
+    inputPerMillionUsd: 6,
+    outputPerMillionUsd: 30,
+  },
   'anthropic/claude-opus-5': {
     inputPerMillionUsd: 15,
     outputPerMillionUsd: 75,
@@ -36,7 +40,12 @@ export class UnknownModelPriceError extends Error {
   }
 }
 
+export const SUBSCRIPTION_CLI_PROVIDERS = new Set(['claude-cli', 'gemini-cli']);
+
 export function getModelPrice(provider: string, model: string): ModelPrice {
+  if (SUBSCRIPTION_CLI_PROVIDERS.has(provider)) {
+    return { inputPerMillionUsd: 0, outputPerMillionUsd: 0 };
+  }
   const price = modelPrices[`${provider}/${model}`];
   if (!price) {
     throw new UnknownModelPriceError(provider, model);

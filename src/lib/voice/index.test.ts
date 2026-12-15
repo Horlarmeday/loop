@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { assembleVoiceInterviewerPrompt } from './persona';
-import { createVoiceSession } from './index';
-import { GeminiLiveVoiceSession } from './providers/gemini';
+import {
+  createVoiceSession,
+  ElevenLabsVoiceSession,
+  GeminiLiveVoiceSession,
+} from './index';
 import type { SessionConfig } from '@/lib/session';
 import type { SeedQuestion } from '@/lib/interview/questions';
 
@@ -27,6 +30,35 @@ describe('Voice Module Facade & Persona Wiring (Tier-1 Unit Tests)', () => {
   it('creates a GeminiLiveVoiceSession when provider is explicitly gemini', () => {
     const session = createVoiceSession({ provider: 'gemini' });
     expect(session).toBeInstanceOf(GeminiLiveVoiceSession);
+  });
+
+  it('creates an ElevenLabsVoiceSession when provider is elevenlabs', () => {
+    const session = createVoiceSession({ provider: 'elevenlabs' });
+    expect(session).toBeInstanceOf(ElevenLabsVoiceSession);
+  });
+
+  it('creates an auto delegating session that resolves based on connect config.provider', async () => {
+    const autoSession = createVoiceSession({ provider: 'auto' });
+    const connectSpy = vi
+      .spyOn(ElevenLabsVoiceSession.prototype, 'connect')
+      .mockResolvedValue(undefined);
+    const closeSpy = vi
+      .spyOn(ElevenLabsVoiceSession.prototype, 'close')
+      .mockResolvedValue(undefined);
+
+    try {
+      await autoSession.connect({
+        systemPrompt: 'Sys',
+        provider: 'elevenlabs',
+        onEvent: vi.fn(),
+      });
+      expect(connectSpy).toHaveBeenCalledTimes(1);
+      await autoSession.close();
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      connectSpy.mockRestore();
+      closeSpy.mockRestore();
+    }
   });
 
   it('throws on unsupported voice provider', () => {

@@ -48,4 +48,35 @@ describe('getModel', () => {
     };
     expect(() => getModel('evaluator', unmapped)).toThrow(/unknown-provider/);
   });
+
+  it('supports CLI providers via role-specific and LOOP_DEFAULT_MODEL env overrides', () => {
+    vi.stubEnv('EVALUATOR_MODEL', 'claude-cli/opus');
+    vi.stubEnv('INTERVIEWER_MODEL', 'gemini-cli/gemini-2.5-pro');
+    vi.stubEnv('LOOP_DEFAULT_MODEL', 'gemini-cli/default');
+
+    try {
+      const evaluator = getModel('evaluator');
+      expect(evaluator.provider).toBe('claude-cli');
+      expect(evaluator.model).toBe('opus');
+
+      const interviewer = getModel('interviewer');
+      expect(interviewer.provider).toBe('gemini-cli');
+      expect(interviewer.model).toBe('gemini-2.5-pro');
+
+      const planner = getModel('planner');
+      expect(planner.provider).toBe('gemini-cli');
+      expect(planner.model).toBe('default');
+
+      // Explicit custom routing table takes precedence over env overrides
+      const custom: RoutingTable = {
+        ...routingTable,
+        evaluator: { provider: 'anthropic', model: 'claude-opus-5' },
+      };
+      const explicitEvaluator = getModel('evaluator', custom);
+      expect(explicitEvaluator.provider).toBe('anthropic');
+      expect(explicitEvaluator.model).toBe('claude-opus-5');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

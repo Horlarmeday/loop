@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sessionFindUniqueMock = vi.fn();
 
@@ -22,6 +22,11 @@ const { POST } = await import('./route');
 describe('POST /api/sessions/[id]/voice (Tier-1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('returns 404 when session does not exist', async () => {
@@ -127,8 +132,84 @@ describe('POST /api/sessions/[id]/voice (Tier-1)', () => {
     const body = await res.json();
     expect(body.sessionId).toBe('sess-1');
     expect(body.voice).toBe('Puck');
+    expect(body.provider).toBe('gemini');
     expect(body.systemPrompt).toContain(
       'You are a senior fullstack engineering interviewer',
     );
+  });
+
+  it('returns elevenlabs hybrid config without leaking ELEVENLABS_API_KEY when VOICE_PROVIDER=elevenlabs', async () => {
+    vi.stubEnv('VOICE_PROVIDER', 'elevenlabs');
+    vi.stubEnv('ELEVENLABS_API_KEY', 'el-secret-do-not-leak');
+    vi.stubEnv('ELEVENLABS_VOICE_ID', 'custom-voice-id');
+
+    sessionFindUniqueMock.mockResolvedValue({
+      id: 'sess-1',
+      userId: 'user-1',
+      status: 'ACTIVE',
+      config: {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+        difficulty: 3,
+        practice: false,
+      },
+      state: null,
+      messages: [],
+    });
+
+    const res = await POST(
+      new Request('http://localhost/api/sessions/sess-1/voice', {
+        method: 'POST',
+      }),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.provider).toBe('elevenlabs');
+    expect(body.voice).toBe('custom-voice-id');
+    expect(body.turnUrl).toBe('/api/sessions/sess-1/messages');
+    expect(body.ttsUrl).toBe('/api/sessions/sess-1/voice/tts');
+    expect(body.ttsAvailable).toBe(true);
+    expect(body.initialPrompt).toBeTruthy();
+    expect(body.apiKey).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain('el-secret-do-not-leak');
+  });
+
+  it('auto-selects elevenlabs when GEMINI_API_KEY is unset and ELEVENLABS_API_KEY is set', async () => {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.VOICE_PROVIDER;
+    vi.stubEnv('ELEVENLABS_API_KEY', 'el-secret');
+
+    sessionFindUniqueMock.mockResolvedValue({
+      id: 'sess-1',
+      userId: 'user-1',
+      status: 'ACTIVE',
+      config: {
+        topic: 'system-design',
+        style: 'startup',
+        length: 'standard',
+        difficulty: 3,
+        practice: false,
+      },
+      state: null,
+      messages: [],
+    });
+
+    const res = await POST(
+      new Request('http://localhost/api/sessions/sess-1/voice', {
+        method: 'POST',
+      }),
+      {
+        params: Promise.resolve({ id: 'sess-1' }),
+      },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.provider).toBe('elevenlabs');
   });
 });
