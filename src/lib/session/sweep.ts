@@ -23,7 +23,7 @@ export interface SweepAbandonedSessionsResult {
 
 /**
  * Sweeps ACTIVE sessions that have been abandoned by the user.
- * 
+ *
  * - Text sessions are considered abandoned if no messages have been sent within TEXT_ABANDONMENT_WINDOW_MS.
  * - Voice sessions are considered abandoned if the transport has been lost for VOICE_ABANDONMENT_WINDOW_MS.
  */
@@ -112,6 +112,20 @@ export async function sweepAbandonedSessions(
       );
 
       if (!checkResult.abandoned) {
+        continue;
+      }
+
+      // LESSON sessions have no interview state machine and no ReportJob
+      if ((session as { type?: string }).type === 'LESSON') {
+        await prisma.session.update({
+          where: { id: session.id },
+          data: {
+            status: 'ABANDONED',
+            endedAt: now,
+            resumable: false,
+          },
+        });
+        sweptCount++;
         continue;
       }
 

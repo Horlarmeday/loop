@@ -2,10 +2,16 @@ import { getConceptsByTopic } from '@/lib/curriculum';
 import { prisma } from '@/lib/db';
 import type { ReportData } from '@/lib/evaluator/types';
 import type { Prisma, UserConceptProficiency } from '@prisma/client';
-import { applyReportOutcome, calculateTopicReadiness } from './scoring';
+import {
+  applyArticulationOutcome,
+  applyQuizOutcome,
+  applyReportOutcome,
+  calculateTopicReadiness,
+} from './scoring';
 import { DEFAULT_DIFFICULTY, deriveDifficulty } from './difficulty';
 import {
   BASELINE_SCORE,
+  type ArticulationVerdict,
   type ConceptProficiencyState,
   type TopicReadinessResult,
 } from './types';
@@ -201,4 +207,106 @@ export async function applyReportToProficiencies(
     return [];
   }
   return Promise.all(operations);
+}
+
+export type TutorProficiencyOutcomeInput =
+  | {
+      kind: 'quiz';
+      correct: boolean;
+      isApproved?: boolean;
+      firstTry?: boolean;
+      reExplain?: boolean;
+    }
+  | {
+      kind: 'articulation';
+      verdict: ArticulationVerdict;
+      isApproved?: boolean;
+    };
+
+/**
+ * Loads the current proficiency row for a single concept and prepares an atomic
+ * Prisma upsert operation for a tutor quiz or articulation outcome so the
+ * caller can commit it inside the same transaction as messages and session state.
+ */
+export async function buildTutorProficiencyUpsert(
+  db: DbClient,
+  opts: {
+    userId: string;
+    conceptId: string;
+    outcome: TutorProficiencyOutcomeInput;
+  },
+): Promise<{
+  operation: Prisma.PrismaPromise<UserConceptProficiency>;
+  before: { assessed: boolean; score: number | null };
+  after: { assessed: boolean; score: number };
+  delta: number;
+}> {
+  const existing = await db.userConceptProficiency.findUnique({
+    where: {
+      userId_conceptId: {
+        userId: opts.userId,
+        conceptId: opts.conceptId,
+      },
+    },
+  });
+
+  const existingState: ConceptProficiencyState | undefined = existing
+    ? {
+        score: existing.score,
+        assessed: existing.assessed,
+        reps: existing.reps,
+        easeFactor: existing.easeFactor,
+        intervalDays: existing.intervalDays,
+        nextReviewAt: existing.nextReviewAt,
+      }
+    : undefined;
+
+  const updated =
+    opts.outcome.kind === 'quiz'
+      ? applyQuizOutcome(existingState, {
+          correct: opts.outcome.correct,
+          isApproved: opts.outcome.isApproved,
+          firstTry: opts.outcome.firstTry,
+          reExplain: opts.outcome.reExplain,
+        })
+      : applyArticulationOutcome(existingState, {
+          verdict: opts.outcome.verdict,
+          isApproved: opts.outcome.isApproved,
+        });
+
+  const operation = db.userConceptProficiency.upsert({
+    where: {
+      userId_conceptId: {
+        userId: opts.userId,
+        conceptId: opts.conceptId,
+      },
+    },
+    create: {
+      userId: opts.userId,
+      conceptId: opts.conceptId,
+      score: updated.score,
+      assessed: true,
+      reps: updated.reps ?? 0,
+      easeFactor: updated.easeFactor ?? 2.5,
+      intervalDays: updated.intervalDays ?? 0,
+      nextReviewAt: updated.nextReviewAt ?? new Date(),
+    },
+    update: {
+      score: updated.score,
+      assessed: true,
+    },
+  });
+
+  return {
+    operation,
+    before: {
+      assessed: existing?.assessed ?? false,
+      score: existing?.assessed ? existing.score : null,
+    },
+    after: {
+      assessed: true,
+      score: updated.score,
+    },
+    delta: updated.delta,
+  };
 }

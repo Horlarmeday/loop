@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyArticulationOutcome,
   applyQuizOutcome,
   applyReportOutcome,
   calculateProportionalDelta,
@@ -403,5 +404,64 @@ describe('mapOutcomeToSm2Quality per ADR-0002 table', () => {
     expect(mapOutcomeToSm2Quality({ type: 'gap', severity: 'low' })).toBe(3);
     expect(mapOutcomeToSm2Quality({ type: 'gap', severity: 'medium' })).toBe(2);
     expect(mapOutcomeToSm2Quality({ type: 'gap', severity: 'high' })).toBe(1);
+  });
+});
+
+describe('applyArticulationOutcome', () => {
+  it('raises score proportionally on STRONG articulation', () => {
+    const result = applyArticulationOutcome(
+      { score: 60, assessed: true },
+      { verdict: 'STRONG' },
+    );
+    // 60 + (100 - 60) * 0.05 = 62
+    expect(result.assessed).toBe(true);
+    expect(result.score).toBe(62);
+    expect(result.delta).toBe(2);
+  });
+
+  it('lowers score proportionally on SHAKY articulation', () => {
+    const result = applyArticulationOutcome(
+      { score: 60, assessed: true },
+      { verdict: 'SHAKY' },
+    );
+    // 60 - 60 * 0.05 = 57
+    expect(result.assessed).toBe(true);
+    expect(result.score).toBe(57);
+    expect(result.delta).toBe(-3);
+  });
+
+  it('applies larger negative delta on GAP articulation so subsequent quiz recovery does not net higher', () => {
+    const initial: ConceptProficiencyState = { score: 60, assessed: true };
+    const afterGap = applyArticulationOutcome(initial, { verdict: 'GAP' });
+    // 60 - 60 * 0.10 = 54
+    expect(afterGap.score).toBe(54);
+    expect(afterGap.delta).toBe(-6);
+
+    const afterQuizRecovery = applyQuizOutcome(afterGap, {
+      correct: true,
+      reExplain: true,
+    });
+    // 54 + (100 - 54) * 0.05 = 56.3 <= 60 (never inflates past pre-gap score)
+    expect(afterQuizRecovery.score).toBeCloseTo(56.3, 5);
+    expect(afterQuizRecovery.score).toBeLessThanOrEqual(initial.score);
+  });
+
+  it('halves articulation delta when question is unapproved', () => {
+    const result = applyArticulationOutcome(
+      { score: 60, assessed: true },
+      { verdict: 'STRONG', isApproved: false },
+    );
+    // 60 + (100 - 60) * 0.025 = 61
+    expect(result.score).toBe(61);
+    expect(result.delta).toBe(1);
+  });
+
+  it('baselines unassessed concepts to 50 regardless of stored score', () => {
+    const result = applyArticulationOutcome(
+      { score: 85, assessed: false },
+      { verdict: 'STRONG' },
+    );
+    expect(result.assessed).toBe(true);
+    expect(result.score).toBe(52.5);
   });
 });

@@ -2,6 +2,7 @@ import type { GapSeverity, ReportData } from '@/lib/evaluator/types';
 import {
   BASELINE_SCORE,
   EVIDENCE_FACTORS,
+  type ArticulationOutcome,
   type ConceptProficiencyState,
   type QuizOutcome,
   type Sm2Outcome,
@@ -68,6 +69,46 @@ export function applyQuizOutcome(
     currentScore,
     k,
     outcome.correct,
+    outcome.isApproved ?? true,
+  );
+
+  return {
+    ...state,
+    score: newScore,
+    assessed: true,
+    delta,
+    reps: state?.reps ?? 0,
+    easeFactor: state?.easeFactor ?? 2.5,
+    intervalDays: state?.intervalDays ?? 0,
+    nextReviewAt: state?.nextReviewAt ?? new Date(),
+  };
+}
+
+/**
+ * Applies a tutor articulation-grading outcome to a single concept proficiency state.
+ * - STRONG: positive proportional delta (k = 0.05)
+ * - SHAKY: negative proportional delta (k = 0.05)
+ * - GAP: negative proportional delta (k = 0.10) so a subsequent re-explained quiz
+ *   correct (+0.05) does not net above the pre-gap score.
+ * Halves `k` when derived from an unapproved question ([[adr-0001]]).
+ */
+export function applyArticulationOutcome(
+  state: ConceptProficiencyState | undefined,
+  outcome: ArticulationOutcome,
+): ConceptProficiencyState & { delta: number } {
+  const currentScore = state?.assessed ? state.score : BASELINE_SCORE;
+  const isPositive = outcome.verdict === 'STRONG';
+  const k =
+    outcome.verdict === 'STRONG'
+      ? EVIDENCE_FACTORS.ARTICULATION_STRONG
+      : outcome.verdict === 'GAP'
+        ? EVIDENCE_FACTORS.ARTICULATION_GAP
+        : EVIDENCE_FACTORS.ARTICULATION_SHAKY;
+
+  const { newScore, delta } = calculateProportionalDelta(
+    currentScore,
+    k,
+    isPositive,
     outcome.isApproved ?? true,
   );
 

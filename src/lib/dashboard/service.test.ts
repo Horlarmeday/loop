@@ -744,7 +744,7 @@ describe('getInterviewHistoryData', () => {
 
     expect(mockDb.session.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: 'user-1' },
+        where: { userId: 'user-1', type: 'INTERVIEW' },
         take: 50,
       }),
     );
