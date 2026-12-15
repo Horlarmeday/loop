@@ -132,7 +132,11 @@ export async function getAvailableQuestionForConcept(
       summary: concept.summary,
       topicId: concept.topicId,
     },
-    { signal: opts.signal },
+    {
+      interviewCount: kind === 'INTERVIEW' ? 1 : 0,
+      quizCount: kind === 'QUIZ' ? 1 : 0,
+      signal: opts.signal,
+    },
   );
 
   const saved = await saveGeneratedQuestions(conceptId, generated, db);

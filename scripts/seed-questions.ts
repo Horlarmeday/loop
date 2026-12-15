@@ -55,28 +55,42 @@ export async function seedQuestions(): Promise<{
 
   for (let i = 0; i < concepts.length; i++) {
     const concept = concepts[i];
-    const existingCount = await prisma.question.count({
-      where: { conceptId: concept.id },
-    });
+    const [interviewCount, quizCount] = await Promise.all([
+      prisma.question.count({
+        where: { conceptId: concept.id, kind: 'INTERVIEW' },
+      }),
+      prisma.question.count({
+        where: { conceptId: concept.id, kind: 'QUIZ' },
+      }),
+    ]);
 
-    if (existingCount > 0 && !force) {
+    const missingInterview = force ? 2 : Math.max(0, 2 - interviewCount);
+    const missingQuiz = force ? 2 : Math.max(0, 2 - quizCount);
+
+    if (missingInterview === 0 && missingQuiz === 0) {
       console.log(
-        `[${i + 1}/${concepts.length}] Skipping "${concept.id}" (already has ${existingCount} questions).`,
+        `[${i + 1}/${concepts.length}] Skipping "${concept.id}" (has ${interviewCount} INTERVIEW, ${quizCount} QUIZ questions).`,
       );
       continue;
     }
 
     console.log(
-      `[${i + 1}/${concepts.length}] Generating questions for "${concept.title}" (${concept.id})...`,
+      `[${i + 1}/${concepts.length}] Generating ${missingInterview} INTERVIEW + ${missingQuiz} QUIZ for "${concept.title}" (${concept.id})...`,
     );
 
     try {
-      const generated = await generateQuestionsForConcept({
-        id: concept.id,
-        title: concept.title,
-        summary: concept.summary,
-        topicId: concept.topicId,
-      });
+      const generated = await generateQuestionsForConcept(
+        {
+          id: concept.id,
+          title: concept.title,
+          summary: concept.summary,
+          topicId: concept.topicId,
+        },
+        {
+          interviewCount: missingInterview,
+          quizCount: missingQuiz,
+        },
+      );
 
       const saved = await saveGeneratedQuestions(concept.id, generated, prisma);
       questionsGenerated += saved.length;

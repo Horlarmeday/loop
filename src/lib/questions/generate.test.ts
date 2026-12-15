@@ -40,6 +40,24 @@ describe('Question Generator (Tier-1)', () => {
       expect(system).toContain('exactly 3 INTERVIEW question(s) and 1 QUIZ');
       expect(userMessage).toContain('3 INTERVIEW questions and 1 QUIZ');
     });
+
+    it('supports quiz-only and interview-only single-kind prompts', () => {
+      const quizOnly = assembleQuestionGenerationPrompt(sampleConcept, {
+        interviewCount: 0,
+        quizCount: 1,
+      });
+      expect(quizOnly.system).toContain('exactly 1 QUIZ question(s)');
+      expect(quizOnly.system).not.toContain('INTERVIEW questions must');
+      expect(quizOnly.userMessage).toContain('1 QUIZ question ');
+
+      const interviewOnly = assembleQuestionGenerationPrompt(sampleConcept, {
+        interviewCount: 1,
+        quizCount: 0,
+      });
+      expect(interviewOnly.system).toContain('exactly 1 INTERVIEW question(s)');
+      expect(interviewOnly.system).not.toContain('QUIZ questions must');
+      expect(interviewOnly.userMessage).toContain('1 INTERVIEW question ');
+    });
   });
 
   describe('generateQuestionsForConcept', () => {

@@ -9,6 +9,8 @@ import { prisma } from '@/lib/db';
 import { getModel } from '@/lib/model';
 import { calculateCostUsd } from '@/lib/model/pricing';
 import {
+  createModelTimeoutSignal,
+  isTimeoutError,
   ModelResponseError,
   ModelUnavailableError,
   type ChatMessage,
@@ -48,8 +50,6 @@ import {
   type LessonState,
   type QuizGrade,
 } from './types';
-
-const MODEL_TIMEOUT_MS = 30_000;
 
 export type GradedTurnPayload =
   | { kind: 'articulation'; result: ArticulationGrade }
@@ -124,11 +124,6 @@ function toLessonQuestion(q: {
   };
 }
 
-function composeSignal(external?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
-  return external ? AbortSignal.any([external, timeout]) : timeout;
-}
-
 async function consumeStream(
   model: LanguageModel,
   opts: {
@@ -193,7 +188,6 @@ export async function createLessonSession(opts: {
   const parsedInput = lessonConfigInputSchema.parse(opts.input);
   const maxConcepts = parsedInput.maxConcepts ?? DEFAULT_LESSON_MAX_CONCEPTS;
   const turnCap = parsedInput.turnCap ?? DEFAULT_LESSON_TURN_CAP;
-  const signal = composeSignal(opts.signal);
 
   let resolvedTopicId: string;
   let pathConcepts: Concept[];
@@ -275,7 +269,7 @@ export async function createLessonSession(opts: {
     {
       userId: opts.userId,
       kind: 'QUIZ',
-      signal,
+      signal: opts.signal,
     },
   );
   const firstQuestion = toLessonQuestion(firstDbQuestion);
@@ -303,6 +297,7 @@ export async function createLessonSession(opts: {
   });
 
   const model = getModel('tutor');
+  const tutorSignal = createModelTimeoutSignal(model.provider, opts.signal);
   const { system, messages } = assembleTutorPrompt({
     state,
     transcript: [],
@@ -314,7 +309,7 @@ export async function createLessonSession(opts: {
       system,
       messages,
       temperature: 0.7,
-      signal,
+      signal: tutorSignal,
     });
 
     const tokensIn = usage?.tokensIn ?? 0;
@@ -475,7 +470,6 @@ export async function advanceLessonSession(opts: {
     throw new SessionError('NOT_ACTIVE', 'Lesson session is already completed');
   }
 
-  const signal = composeSignal(opts.signal);
   const currentConcept = state.path[state.conceptIndex];
 
   let graderTokensIn = 0;
@@ -490,6 +484,10 @@ export async function advanceLessonSession(opts: {
     state.phase === 'ARTICULATING' || state.phase === 'REFINING';
 
   const graderModel = getModel('grader');
+  const graderSignal = createModelTimeoutSignal(
+    graderModel.provider,
+    opts.signal,
+  );
 
   try {
     if (isArticulationPhase) {
@@ -498,7 +496,7 @@ export async function advanceLessonSession(opts: {
         referenceAnswer: state.currentQuestion.modelAnswer,
         userArticulation: content,
         modelOverride: graderModel,
-        signal,
+        signal: graderSignal,
       });
       graderTokensIn = graded.tokensIn;
       graderTokensOut = graded.tokensOut;
@@ -519,7 +517,7 @@ export async function advanceLessonSession(opts: {
         modelAnswer: state.currentQuestion.modelAnswer,
         userAnswer: content,
         modelOverride: graderModel,
-        signal,
+        signal: graderSignal,
       });
       graderTokensIn = graded.tokensIn;
       graderTokensOut = graded.tokensOut;
@@ -588,7 +586,7 @@ export async function advanceLessonSession(opts: {
           userId: opts.userId,
           kind: 'QUIZ',
           excludeQuestionIds: state.askedQuestionIds,
-          signal,
+          signal: opts.signal,
         },
       );
       nextQuestion = toLessonQuestion(dbNextQ);
@@ -649,19 +647,24 @@ export async function advanceLessonSession(opts: {
       directive,
     });
 
+    const tutorSignal = createModelTimeoutSignal(
+      tutorModel.provider,
+      opts.signal,
+    );
+
     const tutorResponse = opts.onDelta
       ? await consumeStream(tutorModel, {
           system,
           messages,
           temperature: 0.7,
-          signal,
+          signal: tutorSignal,
           onDelta: opts.onDelta,
         })
       : await tutorModel.generate({
           system,
           messages,
           temperature: 0.7,
-          signal,
+          signal: tutorSignal,
         });
 
     const tutorTokensIn = tutorResponse.usage?.tokensIn ?? 0;
@@ -737,7 +740,7 @@ export async function advanceLessonSession(opts: {
       isCompleted: nextState.isCompleted,
     };
   } catch (error) {
-    if (error instanceof ModelUnavailableError) {
+    if (error instanceof ModelUnavailableError || isTimeoutError(error)) {
       if (graderTokensIn > 0 || graderTokensOut > 0) {
         await prisma.session
           .update({

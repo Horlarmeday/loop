@@ -425,8 +425,8 @@ describe('deriveRecommendation', () => {
 
     expect(rec.kind).toBe('drill');
     expect(rec.title).toBe('Drill cache invalidation');
-    expect(rec.ctaLabel).toBe('Open drill context');
-    expect(rec.ctaHref).toBe('/proficiency');
+    expect(rec.ctaLabel).toBe('Start drill');
+    expect(rec.ctaHref).toBe('/lesson?concept=c1&topic=system-design');
   });
 
   it('Priority 5: recommends measuring unmeasured active topic if one exists', () => {

@@ -1,5 +1,6 @@
 import type {
   ArticulationGrade,
+  LessonCompletionReason,
   LessonRecap,
   LessonState,
   QuizGrade,
@@ -12,7 +13,19 @@ export interface LessonTranscriptMessage {
   role: 'TUTOR' | 'YOU';
   content: string;
   conceptId: string | null;
-  createdAt: Date;
+  createdAt: Date | string;
+}
+
+export interface LessonPathSummary {
+  conceptId: string;
+  title: string;
+  startingMode: TutorConceptMode;
+}
+
+export interface LessonActivePrompt {
+  kind: 'quiz' | 'articulation';
+  phase: Exclude<TutorPhase, 'RECAP'>;
+  text: string;
 }
 
 export interface LessonView {
@@ -24,6 +37,11 @@ export interface LessonView {
     title: string;
     mode: TutorConceptMode;
   };
+  path: LessonPathSummary[];
+  conceptIndex: number;
+  currentPrompt: LessonActivePrompt | null;
+  completionReason: LessonCompletionReason | null;
+  fellBackToExplain: boolean;
   phase: TutorPhase;
   isCompleted: boolean;
   recap: LessonRecap | null;
@@ -39,6 +57,11 @@ export interface LessonTurnView {
     conceptId: string;
     title: string;
   };
+  path: LessonPathSummary[];
+  conceptIndex: number;
+  currentPrompt: LessonActivePrompt | null;
+  completionReason: LessonCompletionReason | null;
+  fellBackToExplain: boolean;
   isCompleted: boolean;
   recap: LessonRecap | null;
   grade:
@@ -49,8 +72,48 @@ export interface LessonTurnView {
     role: 'TUTOR';
     content: string;
     conceptId: string | null;
-    createdAt: Date;
+    createdAt: Date | string;
   };
+}
+
+export function deriveCurrentPrompt(
+  state: LessonState,
+): LessonActivePrompt | null {
+  if (state.isCompleted || state.phase === 'RECAP') {
+    return null;
+  }
+
+  const activeConcept = state.path[state.conceptIndex] ?? state.path[0];
+
+  if (state.phase === 'ARTICULATING') {
+    return {
+      kind: 'articulation',
+      phase: 'ARTICULATING',
+      text: `Explain ${activeConcept.title} as you would to a senior interviewer in ~90 seconds, naming tradeoffs unprompted.`,
+    };
+  }
+
+  if (state.phase === 'REFINING') {
+    return {
+      kind: 'articulation',
+      phase: 'REFINING',
+      text: `Take one tighter pass on ${activeConcept.title} (~60–90 seconds) incorporating the feedback above.`,
+    };
+  }
+
+  return {
+    kind: 'quiz',
+    phase: state.phase,
+    text: state.currentQuestion.prompt,
+  };
+}
+
+function toPathSummary(state: LessonState): LessonPathSummary[] {
+  return state.path.map((item) => ({
+    conceptId: item.conceptId,
+    title: item.title,
+    startingMode: item.startingMode,
+  }));
 }
 
 export function toLessonView(opts: {
@@ -61,7 +124,7 @@ export function toLessonView(opts: {
     role: string;
     content: string;
     conceptId: string | null;
-    createdAt: Date;
+    createdAt: Date | string;
   }>;
 }): LessonView {
   const activeConcept =
@@ -76,6 +139,11 @@ export function toLessonView(opts: {
       title: activeConcept.title,
       mode: opts.state.mode,
     },
+    path: toPathSummary(opts.state),
+    conceptIndex: opts.state.conceptIndex,
+    currentPrompt: deriveCurrentPrompt(opts.state),
+    completionReason: opts.state.completionReason ?? null,
+    fellBackToExplain: opts.state.fellBackToExplain,
     phase: opts.state.phase,
     isCompleted: opts.state.isCompleted,
     recap: opts.state.recap ?? null,
@@ -102,7 +170,7 @@ export function toLessonTurnView(result: {
     id: string;
     content: string;
     conceptId: string | null;
-    createdAt: Date;
+    createdAt: Date | string;
   };
 }): LessonTurnView {
   const activeConcept =
@@ -117,6 +185,11 @@ export function toLessonTurnView(result: {
       conceptId: activeConcept.conceptId,
       title: activeConcept.title,
     },
+    path: toPathSummary(result.state),
+    conceptIndex: result.state.conceptIndex,
+    currentPrompt: deriveCurrentPrompt(result.state),
+    completionReason: result.state.completionReason ?? null,
+    fellBackToExplain: result.state.fellBackToExplain,
     isCompleted: result.isCompleted,
     recap: result.state.recap ?? null,
     grade: result.grade,

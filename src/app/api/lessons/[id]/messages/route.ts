@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUser } from '@/lib/auth';
-import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
+import {
+  isTimeoutError,
+  ModelResponseError,
+  ModelUnavailableError,
+} from '@/lib/model/types';
 import { SessionError } from '@/lib/session/errors';
 import {
   advanceLessonSession,
@@ -81,6 +85,13 @@ function mapErrorResponse(error: unknown) {
     );
   }
 
+  if (isTimeoutError(error)) {
+    return NextResponse.json(
+      { error: 'Tutor model timed out, retry when ready' },
+      { status: 504 },
+    );
+  }
+
   console.error('Failed to advance lesson turn', error);
   return NextResponse.json(
     { error: 'Failed to process lesson turn' },
@@ -114,6 +125,9 @@ function getSafeStreamErrorPayload(error: unknown): {
   }
   if (error instanceof SessionError) {
     return { error: error.message, status: 409 };
+  }
+  if (isTimeoutError(error)) {
+    return { error: 'Tutor model timed out, retry when ready', status: 504 };
   }
   return { error: 'Failed to process lesson turn', status: 500 };
 }

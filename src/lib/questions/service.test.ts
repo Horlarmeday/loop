@@ -145,11 +145,46 @@ describe('Question Service (Tier-1)', () => {
 
       expect(generateQuestionsForConceptMock).toHaveBeenCalledWith(
         expect.objectContaining({ id: conceptId }),
-        expect.anything(),
+        expect.objectContaining({ interviewCount: 1, quizCount: 0 }),
       );
       expect(createMock).toHaveBeenCalledTimes(2);
       expect(chosen.kind).toBe('INTERVIEW');
       expect(chosen.approved).toBe(false);
+    });
+
+    it('requests quiz-only generation on hot-path QUIZ miss', async () => {
+      findManyMock.mockResolvedValue([]);
+      getConceptMock.mockResolvedValue({
+        id: conceptId,
+        title: 'Cache Invalidation',
+        summary: 'Cache invalidation tradeoffs',
+        topicId: 'system-design',
+      });
+      generateQuestionsForConceptMock.mockResolvedValue([
+        {
+          kind: 'QUIZ',
+          prompt: 'Generated quiz prompt',
+          modelAnswer: 'Generated quiz answer',
+          difficulty: 2,
+        },
+      ]);
+      createMock.mockImplementation(async ({ data }) => ({
+        id: `q-${data.kind.toLowerCase()}`,
+        ...data,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }));
+
+      const chosen = await getAvailableQuestionForConcept(conceptId, {
+        userId,
+        kind: 'QUIZ',
+      });
+
+      expect(generateQuestionsForConceptMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: conceptId }),
+        expect.objectContaining({ interviewCount: 0, quizCount: 1 }),
+      );
+      expect(chosen.kind).toBe('QUIZ');
     });
 
     it('filters out excluded question IDs in query', async () => {

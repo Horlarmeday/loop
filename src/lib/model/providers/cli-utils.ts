@@ -18,7 +18,11 @@ export interface SpawnCliResult {
 }
 
 function createAbortError(signal?: AbortSignal): Error {
-  if (signal?.reason instanceof Error && signal.reason.name === 'AbortError') {
+  if (
+    signal?.reason instanceof Error &&
+    (signal.reason.name === 'AbortError' ||
+      signal.reason.name === 'TimeoutError')
+  ) {
     return signal.reason;
   }
   const err = new Error('CLI invocation aborted');

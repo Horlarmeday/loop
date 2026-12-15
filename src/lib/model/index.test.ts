@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getModel } from './index';
+import {
+  createModelTimeoutSignal,
+  getModel,
+  getModelTimeoutMs,
+  isTimeoutError,
+} from './index';
 import { routingTable } from './routing';
 import type { RoutingTable } from './types';
 
@@ -78,5 +83,39 @@ describe('getModel', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('model timeouts', () => {
+  it('uses 90s for CLI providers, 30s for API providers, and honors MODEL_TIMEOUT_MS override', () => {
+    delete process.env.MODEL_TIMEOUT_MS;
+    expect(getModelTimeoutMs('gemini')).toBe(30_000);
+    expect(getModelTimeoutMs('agy-cli')).toBe(90_000);
+    expect(getModelTimeoutMs('claude-cli')).toBe(90_000);
+
+    vi.stubEnv('MODEL_TIMEOUT_MS', '45000');
+    try {
+      expect(getModelTimeoutMs('gemini')).toBe(45_000);
+      expect(getModelTimeoutMs('agy-cli')).toBe(45_000);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('composes external AbortSignal and detects TimeoutError cleanly', () => {
+    const controller = new AbortController();
+    const signal = createModelTimeoutSignal('gemini', controller.signal);
+    expect(signal.aborted).toBe(false);
+    controller.abort();
+    expect(signal.aborted).toBe(true);
+
+    const timeoutErr = new Error('Timed out');
+    timeoutErr.name = 'TimeoutError';
+    const abortErr = new Error('Aborted');
+    abortErr.name = 'AbortError';
+
+    expect(isTimeoutError(timeoutErr)).toBe(true);
+    expect(isTimeoutError(abortErr)).toBe(false);
+    expect(isTimeoutError('TimeoutError')).toBe(false);
   });
 });

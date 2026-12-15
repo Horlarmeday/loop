@@ -211,11 +211,9 @@ export function ReportView({ data }: { data: ReportViewData }) {
                   </div>
                   <div className="flex-none">
                     <Link
-                      href={`/start-interview?topic=${encodeURIComponent(
-                        topicId,
-                      )}&concept=${encodeURIComponent(
+                      href={`/lesson?concept=${encodeURIComponent(
                         gap.conceptId,
-                      )}&mode=drill`}
+                      )}&topic=${encodeURIComponent(topicId)}`}
                       className="border-border-default bg-background-raised text-text-primary hover:bg-background-overlay inline-flex min-h-9 items-center justify-center rounded border px-3 py-1.5 text-xs font-semibold no-underline transition-colors whitespace-nowrap"
                     >
                       Drill this concept →
