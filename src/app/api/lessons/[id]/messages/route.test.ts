@@ -205,5 +205,46 @@ describe('POST /api/lessons/[id]/messages', () => {
       ctx(),
     );
     expect(res502.status).toBe(502);
+
+    advanceLessonSessionMock.mockRejectedValueOnce(
+      Object.assign(new Error('Timed out'), { name: 'TimeoutError' }),
+    );
+    const res504 = await POST(
+      new Request('http://localhost/api/lessons/lesson-1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'Answer' }),
+      }),
+      ctx(),
+    );
+    expect(res504.status).toBe(504);
+  });
+
+  it('emits 504 SSE error frame when tutor times out mid-stream', async () => {
+    getLessonSessionMock.mockResolvedValueOnce({
+      session: { id: 'lesson-1', status: 'ACTIVE' },
+      state: { isCompleted: false, phase: 'ARTICULATING' },
+    });
+
+    advanceLessonSessionMock.mockRejectedValueOnce(
+      Object.assign(new Error('Timed out'), { name: 'TimeoutError' }),
+    );
+
+    const res = await POST(
+      new Request('http://localhost/api/lessons/lesson-1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({ content: 'Answer' }),
+      }),
+      ctx(),
+    );
+
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('event: error');
+    expect(text).toContain('"status":504');
   });
 });

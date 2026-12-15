@@ -293,8 +293,8 @@ export function deriveRecommendation(opts: {
       eyebrow: 'Do this now',
       title: `Drill ${topGap.title.toLowerCase()}`,
       description: `Your recent performance identified ${topGap.title.toLowerCase()} as a high-priority gap.`,
-      ctaLabel: 'Open drill context',
-      ctaHref: '/proficiency',
+      ctaLabel: 'Start drill',
+      ctaHref: `/lesson?concept=${encodeURIComponent(topGap.id)}&topic=${encodeURIComponent(topGap.topicId)}`,
     };
   }
 

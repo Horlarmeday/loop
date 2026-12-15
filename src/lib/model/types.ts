@@ -75,6 +75,34 @@ export class ModelUnavailableError extends Error {
   }
 }
 
+export const DEFAULT_API_TIMEOUT_MS = 30_000;
+export const DEFAULT_CLI_TIMEOUT_MS = 90_000;
+
+export function getModelTimeoutMs(provider: string): number {
+  const overrideRaw = process.env.MODEL_TIMEOUT_MS;
+  if (overrideRaw) {
+    const parsed = Number(overrideRaw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return provider.endsWith('-cli')
+    ? DEFAULT_CLI_TIMEOUT_MS
+    : DEFAULT_API_TIMEOUT_MS;
+}
+
+export function createModelTimeoutSignal(
+  provider: string,
+  external?: AbortSignal,
+): AbortSignal {
+  const timeout = AbortSignal.timeout(getModelTimeoutMs(provider));
+  return external ? AbortSignal.any([external, timeout]) : timeout;
+}
+
+export function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TimeoutError';
+}
+
 export class ModelResponseError extends Error {
   readonly provider: string;
   readonly model: string;

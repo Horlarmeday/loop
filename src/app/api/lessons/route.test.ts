@@ -169,6 +169,20 @@ describe('POST /api/lessons', () => {
     expect(res502.status).toBe(502);
 
     createLessonSessionMock.mockRejectedValueOnce(
+      Object.assign(new Error('CLI timed out'), { name: 'TimeoutError' }),
+    );
+    const res504 = await POST(
+      new Request('http://localhost/api/lessons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topicId: 'system-design' }),
+      }),
+    );
+    expect(res504.status).toBe(504);
+    const body504 = await res504.json();
+    expect(body504.error).toBe('Tutor model timed out, retry when ready');
+
+    createLessonSessionMock.mockRejectedValueOnce(
       new Error('secret pg connection string'),
     );
     const res500 = await POST(

@@ -180,7 +180,7 @@ describe('ReportPage & ReportView', () => {
     });
     expect(drillLink).toHaveAttribute(
       'href',
-      '/start-interview?topic=system-design&concept=capacity-estimation&mode=drill',
+      '/lesson?concept=capacity-estimation&topic=system-design',
     );
 
     // Assert feedback control renders between gaps/strengths and transcript

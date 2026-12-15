@@ -7,15 +7,20 @@ import type {
   RoutingTable,
 } from './types';
 
-export type {
-  ChatMessage,
-  ChatRole,
-  GenerateOptions,
-  LanguageModel,
-  ModelRole,
-  ModelRoute,
-  RoutingTable,
-  TokenUsage,
+export {
+  DEFAULT_API_TIMEOUT_MS,
+  DEFAULT_CLI_TIMEOUT_MS,
+  createModelTimeoutSignal,
+  getModelTimeoutMs,
+  isTimeoutError,
+  type ChatMessage,
+  type ChatRole,
+  type GenerateOptions,
+  type LanguageModel,
+  type ModelRole,
+  type ModelRoute,
+  type RoutingTable,
+  type TokenUsage,
 } from './types';
 
 function parseModelSpec(raw: string | undefined): ModelRoute | null {

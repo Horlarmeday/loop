@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { ModelResponseError, ModelUnavailableError } from '@/lib/model/types';
+import {
+  isTimeoutError,
+  ModelResponseError,
+  ModelUnavailableError,
+} from '@/lib/model/types';
 import { SessionError } from '@/lib/session/errors';
 import {
   createLessonSession,
@@ -9,6 +13,7 @@ import {
 } from '@/lib/tutor';
 
 export const runtime = 'nodejs';
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -93,6 +98,13 @@ export async function POST(request: Request) {
           blockReason: error.blockReason,
         },
         { status: 502 },
+      );
+    }
+
+    if (isTimeoutError(error)) {
+      return NextResponse.json(
+        { error: 'Tutor model timed out, retry when ready' },
+        { status: 504 },
       );
     }
 

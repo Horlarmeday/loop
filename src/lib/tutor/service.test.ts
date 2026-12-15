@@ -469,6 +469,81 @@ describe('Tutor service (Tier-1)', () => {
     expect(sessionUpdateMock).not.toHaveBeenCalled();
   });
 
+  it('keeps lesson ACTIVE and records grader spend when tutor stream times out', async () => {
+    const initialState = {
+      phase: 'EXPLAINING',
+      mode: 'EXPLAIN',
+      config: { topicId: 'system-design', maxConcepts: 1, turnCap: 12 },
+      path: [
+        {
+          conceptId: 'sd-framework',
+          title: 'System Design Framework',
+          summary: 'Structured framing.',
+          startingMode: 'EXPLAIN',
+          initialAssessed: false,
+          initialScore: null,
+        },
+      ],
+      conceptIndex: 0,
+      currentQuestion: {
+        id: 'q-a',
+        conceptId: 'sd-framework',
+        prompt: quizA.prompt,
+        modelAnswer: quizA.modelAnswer,
+        approved: true,
+      },
+      attemptsOnConcept: 0,
+      fellBackToExplain: false,
+      turnCount: 1,
+      askedQuestionIds: ['q-a'],
+      results: [],
+      isCompleted: false,
+    };
+
+    sessionFindUniqueMock.mockResolvedValue({
+      id: 'lesson-timeout',
+      userId: 'user-1',
+      type: 'LESSON',
+      status: 'ACTIVE',
+      state: initialState,
+      messages: [],
+    });
+
+    graderGenerateMock.mockResolvedValue({
+      text: JSON.stringify({
+        verdict: 'CORRECT',
+        missingOrWrong: null,
+        deeperNuance: 'Tail latency matters.',
+        summary: 'Accurate.',
+      }),
+      usage: { tokensIn: 120, tokensOut: 40 },
+    });
+
+    const timeoutErr = Object.assign(new Error('CLI timed out'), {
+      name: 'TimeoutError',
+    });
+    tutorGenerateMock.mockRejectedValue(timeoutErr);
+
+    await expect(
+      advanceLessonSession({
+        sessionId: 'lesson-timeout',
+        userId: 'user-1',
+        content: 'My answer',
+      }),
+    ).rejects.toMatchObject({ name: 'TimeoutError' });
+
+    expect(messageCreateMock).not.toHaveBeenCalled();
+    expect(sessionUpdateMock).toHaveBeenCalledWith({
+      where: { id: 'lesson-timeout', status: 'ACTIVE' },
+      data: expect.objectContaining({
+        tokensIn: { increment: 120 },
+        tokensOut: { increment: 40 },
+      }),
+    });
+    const updateData = sessionUpdateMock.mock.calls[0][0].data;
+    expect(updateData.status).toBeUndefined();
+  });
+
   it('rejects getLessonSession with NOT_FOUND if session type is INTERVIEW', async () => {
     sessionFindUniqueMock.mockResolvedValue({
       id: 'int-1',

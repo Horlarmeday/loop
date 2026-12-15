@@ -290,4 +290,35 @@ describe('createAgyCliModel (Tier-1 contract tests)', () => {
     });
     expect(spawnedChild?.kill).toHaveBeenCalledWith('SIGTERM');
   });
+
+  it('preserves TimeoutError when AbortSignal.timeout fires', async () => {
+    let spawnedChild: FakeChild | undefined;
+    const timeoutController = new AbortController();
+    spawnMock.mockImplementationOnce(() => {
+      const child = new EventEmitter() as FakeChild;
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = vi.fn().mockImplementation(() => true);
+      spawnedChild = child;
+      const timeoutErr = new Error('The operation timed out');
+      timeoutErr.name = 'TimeoutError';
+      queueMicrotask(() => timeoutController.abort(timeoutErr));
+      return child;
+    });
+
+    const model = createAgyCliModel('gemini-4-carbon-low');
+    const promise = model.generate({
+      system: 'Sys',
+      messages: [{ role: 'user', content: 'Hi' }],
+      signal: timeoutController.signal,
+    });
+
+    await expect(promise).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).name).toBe('TimeoutError');
+      return true;
+    });
+    expect(spawnedChild?.kill).toHaveBeenCalledWith('SIGTERM');
+  });
 });
