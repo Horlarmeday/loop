@@ -14,4 +14,4 @@ The repository was made public without a LICENSE file, which left reuse terms un
 
 **Follow-up.** Outside contributions should come with a contributor agreement, otherwise contributed code stays AGPL-only and complicates relicensing.
 
-**Testing.** `LICENSE` is the unmodified gnu.org text (661 lines, sha256 `0d96a4ff…abcb0`). `package.json` still parses and `pnpm lint` passes; GitHub license detection is confirmed on the PR page.
+**Testing.** `LICENSE` is the unmodified gnu.org text (661 lines, sha256 `0d96a4ff…abcb0`). `package.json` still parses and `pnpm lint` passes. GitHub only detects a license on the default branch, so its sidebar badge appears after merge.
