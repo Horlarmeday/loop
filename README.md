@@ -254,3 +254,9 @@ When reading project docs, follow this precedence (highest first):
 3. [`CONTEXT.md`](CONTEXT.md) — Canonical domain glossary (`Concept`, `Assessed`, `Practice`, `partial`, `Readiness Verdict`, etc.).
 4. [`DESIGN.md`](DESIGN.md) — Load-bearing UI constraints and screen semantics.
 5. [`docs/loop-implementation-plan.md`](docs/loop-implementation-plan.md) — **Superseded historical reference**; contradicted by the ADRs in several places and retained only for history.
+
+---
+
+## License
+
+Loop is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may use, study, modify and redistribute it, but if you distribute a modified version or run one as a network service, you must make its complete source available under the same license.
